@@ -2,7 +2,7 @@ import "server-only";
 
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import { requirePermissionOrResponse } from "@/lib/auth";
 import {
   assertWithinPlan,
   isPlanEnforcementError,
@@ -55,21 +55,15 @@ export async function POST(
     );
   }
 
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return NextResponse.json(
-      { error: "Unauthorized", code: "UNAUTHORIZED" },
-      { status: 401 },
-    );
-  }
-
   const { eventId: rawEventId } = await context.params;
   const evParsed = UuidSchema.safeParse(rawEventId);
   if (!evParsed.success) {
     return NextResponse.json({ error: "Invalid event ID." }, { status: 400 });
   }
   const eventId = evParsed.data;
+  const auth = await requirePermissionOrResponse("templates.edit", { eventId });
+  if (!auth.ok) return auth.response;
+  const { user, org } = auth;
 
   try {
     await assertWithinPlan(org.id, eventId, "write");

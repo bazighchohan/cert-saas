@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import { requirePermissionOrResponse } from "@/lib/auth";
 import { isPaymentProofRequired } from "@/lib/feature-flags";
 import {
   MAX_PAYMENT_PROOF_BYTES,
@@ -72,25 +72,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json(
-      { error: "You must be signed in to buy a package.", code: "UNAUTHORIZED" },
-      { status: 401 },
-    );
-  }
-
-  const org = await getCurrentOrg();
-  if (!org) {
-    return NextResponse.json(
-      {
-        error: "Your organization is pending approval.",
-        code: "ORG_NOT_ACTIVE",
-        redirectTo: "/pending",
-      },
-      { status: 403 },
-    );
-  }
+  const auth = await requirePermissionOrResponse("billing.manage");
+  if (!auth.ok) return auth.response;
+  const { user, org } = auth;
 
   let formData: FormData;
   try {

@@ -272,6 +272,32 @@ begin
   if public.can_access_payment_proof_object('payment-proofs', v_org_a::text || '/proof.png') then
     raise exception 'LEAK: Attacker accessed Org A payment proof in Storage';
   end if;
+
+  -- 7. Cross-org isolation verified for every staff role in Org B (admin, editor, viewer, scanner)
+  reset role;
+  for v_cnt in 1..4 loop
+    declare
+      v_role_uid uuid := ('bbbb3333-3333-4333-8333-33333333330' || v_cnt::text)::uuid;
+      v_role_name text := (array['admin', 'editor', 'viewer', 'scanner'])[v_cnt];
+      v_leak_events int;
+      v_leak_att int;
+    begin
+      insert into auth.users (id) values (v_role_uid) on conflict do nothing;
+      insert into public.organization_members (org_id, user_id, role, username)
+      values (v_org_b, v_role_uid, v_role_name, 'xorg_' || v_role_name)
+      on conflict do nothing;
+
+      execute 'set local role authenticated';
+      perform set_config('request.jwt.claims', json_build_object('sub', v_role_uid::text, 'role', 'authenticated')::text, true);
+
+      select count(*)::int into v_leak_events from public.events where org_id = v_org_a;
+      select count(*)::int into v_leak_att    from public.attendees where org_id = v_org_a;
+      if v_leak_events <> 0 or v_leak_att <> 0 then
+        raise exception 'LEAK: Org B % read Org A resources (events=%, attendees=%)', v_role_name, v_leak_events, v_leak_att;
+      end if;
+      reset role;
+    end;
+  end loop;
 end $$;
 
 rollback;

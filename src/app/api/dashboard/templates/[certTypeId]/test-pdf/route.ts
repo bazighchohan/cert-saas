@@ -1,7 +1,7 @@
 import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import { requirePermissionOrResponse } from "@/lib/auth";
 import {
   CertificateValidationError,
   generateCertificateDetailed,
@@ -32,11 +32,9 @@ export async function POST(
   const csrf = checkCsrfOrigin(req);
   if (csrf) return csrf;
 
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requirePermissionOrResponse("templates.edit");
+  if (!auth.ok) return auth.response;
+  const { org } = auth;
 
   const { certTypeId: rawCertTypeId } = await context.params;
   const parsedId = UuidSchema.safeParse(rawCertTypeId);

@@ -11,7 +11,9 @@ reset role;
 delete from public.organizations where id in ('a1111111-0000-4000-8000-000000000000', 'b1111111-0000-4000-8000-000000000000');
 delete from auth.users where id in (
   'a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002',
-  'a0000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000001');
+  'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000004',
+  'a0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000006',
+  'a0000000-0000-4000-8000-000000000007', 'b0000000-0000-4000-8000-000000000001');
 
 drop table if exists pg_temp.results;
 create temp table results (n int, test text, expected text, actual text, pass boolean);
@@ -237,6 +239,56 @@ select pg_temp.deny('A2 (admin) cannot remove the owner',   $$delete from public
 select pg_temp.deny('A2 (admin) cannot delete the org',     $$delete from public.organizations where id = 'a1111111-0000-4000-8000-000000000000'$$);
 
 -- =============================================================================
+-- 4b. Staff roles in org A: editor, viewer, scanner (scoped), disabled, & last-owner guard
+-- =============================================================================
+reset role;
+insert into auth.users (id) values
+  ('a0000000-0000-4000-8000-000000000004'),
+  ('a0000000-0000-4000-8000-000000000005'),
+  ('a0000000-0000-4000-8000-000000000006'),
+  ('a0000000-0000-4000-8000-000000000007')
+on conflict (id) do nothing;
+
+insert into public.organization_members (org_id, user_id, role, username, event_ids, disabled) values
+  ('a1111111-0000-4000-8000-000000000000', 'a0000000-0000-4000-8000-000000000004', 'editor',  'iso_editor',  null, false),
+  ('a1111111-0000-4000-8000-000000000000', 'a0000000-0000-4000-8000-000000000005', 'viewer',  'iso_viewer',  null, false),
+  ('a1111111-0000-4000-8000-000000000000', 'a0000000-0000-4000-8000-000000000006', 'scanner', 'iso_scanner', array['a2222222-0000-4000-8000-000000000000']::uuid[], false),
+  ('a1111111-0000-4000-8000-000000000000', 'a0000000-0000-4000-8000-000000000007', 'editor',  'iso_disabled', null, true);
+
+-- Last active owner cannot be deleted or disabled while org exists
+select pg_temp.deny('trigger: last active owner cannot be deleted', $$delete from public.organization_members where org_id = 'a1111111-0000-4000-8000-000000000000' and user_id = 'a0000000-0000-4000-8000-000000000001'$$);
+select pg_temp.deny('trigger: last active owner cannot be disabled', $$update public.organization_members set disabled = true where org_id = 'a1111111-0000-4000-8000-000000000000' and user_id = 'a0000000-0000-4000-8000-000000000001'$$);
+
+set role authenticated;
+
+-- Editor: can edit own org event, cannot manage staff or touch org B
+select pg_temp.login('a0000000-0000-4000-8000-000000000004');
+select pg_temp.allow('editor: can update own org event', $$update public.events set title = 'A Event' where id = 'a2222222-0000-4000-8000-000000000000'$$, 1);
+select pg_temp.deny('editor: cannot add staff members', $$insert into public.organization_members (org_id, user_id, role) values ('a1111111-0000-4000-8000-000000000000', 'a0000000-0000-4000-8000-000000000003', 'viewer')$$);
+select pg_temp.eq  ('editor: sees 0 org B events', $$select count(*) from public.events where org_id = 'b1111111-0000-4000-8000-000000000000'$$, '0');
+
+-- Viewer: read-only on own org, blocked on writes
+select pg_temp.login('a0000000-0000-4000-8000-000000000005');
+select pg_temp.eq  ('viewer: can read own org events', $$select count(*) from public.events$$, '1');
+select pg_temp.eq  ('viewer: can read own org attendees', $$select count(*) from public.attendees$$, '1');
+select pg_temp.deny('viewer: cannot update own org event', $$update public.events set title = 'Hack' where id = 'a2222222-0000-4000-8000-000000000000'$$);
+select pg_temp.deny('viewer: cannot insert own org attendee', $$insert into public.attendees (org_id, event_id, identifier, full_name) values ('a1111111-0000-4000-8000-000000000000', 'a2222222-0000-4000-8000-000000000000', 'V-1', 'Viewer Hack')$$);
+
+-- Scanner: sees scoped event only, CANNOT list attendees or download logs or edit
+select pg_temp.login('a0000000-0000-4000-8000-000000000006');
+select pg_temp.eq  ('scanner: sees scoped org A event', $$select count(*) from public.events$$, '1');
+select pg_temp.eq  ('scanner: sees 0 attendees (cannot list attendees)', $$select count(*) from public.attendees$$, '0');
+select pg_temp.eq  ('scanner: sees 0 attendee_certificates', $$select count(*) from public.attendee_certificates$$, '0');
+select pg_temp.eq  ('scanner: sees 0 download_log rows', $$select count(*) from public.download_log$$, '0');
+select pg_temp.deny('scanner: cannot update own org event', $$update public.events set title = 'Scanner Hack' where id = 'a2222222-0000-4000-8000-000000000000'$$);
+
+-- Disabled member: loses all read and write access immediately
+select pg_temp.login('a0000000-0000-4000-8000-000000000007');
+select pg_temp.eq  ('disabled: sees 0 events', $$select count(*) from public.events$$, '0');
+select pg_temp.eq  ('disabled: sees 0 attendees', $$select count(*) from public.attendees$$, '0');
+select pg_temp.deny('disabled: cannot update own org event', $$update public.events set title = 'Disabled Hack' where id = 'a2222222-0000-4000-8000-000000000000'$$);
+
+-- =============================================================================
 -- 5. anon (public, not logged in): no direct tenant access, can read presets & pricing_config
 -- =============================================================================
 reset role;
@@ -276,7 +328,9 @@ select pg_temp.eq('every public table has RLS enabled',
 delete from public.organizations where id in ('a1111111-0000-4000-8000-000000000000', 'b1111111-0000-4000-8000-000000000000');
 delete from auth.users where id in (
   'a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002',
-  'a0000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000001');
+  'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000004',
+  'a0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000006',
+  'a0000000-0000-4000-8000-000000000007', 'b0000000-0000-4000-8000-000000000001');
 
 select 0 as n,
        case when bool_and(pass) then 'ALL ' || count(*) || ' TESTS PASSED'

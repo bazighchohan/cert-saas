@@ -1,7 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import {
+  getCurrentOrg,
+  getCurrentUser,
+  requirePermissionForAction,
+} from "@/lib/auth";
 import { executeOrganizationDeletion } from "@/lib/data-deletion";
 import {
   ChangePasswordSchema,
@@ -27,11 +31,11 @@ export interface SettingsActionResult {
 export async function updateOrganizationNameAction(input: {
   name: string;
 }): Promise<SettingsActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in to update settings." };
+  const auth = await requirePermissionForAction("events.edit");
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const parsed = UpdateOrgNameSchema.safeParse(input);
   if (!parsed.success) {
@@ -131,17 +135,11 @@ export async function changePasswordAction(input: {
 export async function deleteOrganizationAction(input: {
   confirmSlug: string;
 }): Promise<SettingsActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in to delete your organization." };
+  const auth = await requirePermissionForAction("org.delete");
+  if (!auth.ok) {
+    return { error: auth.error };
   }
-
-  if (org.role !== "owner") {
-    return {
-      error: "Only the organization owner can permanently delete this organization.",
-    };
-  }
+  const { user, org } = auth;
 
   const parsed = DeleteOrganizationSchema.safeParse(input);
   if (!parsed.success) {

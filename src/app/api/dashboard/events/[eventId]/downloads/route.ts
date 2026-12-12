@@ -1,7 +1,7 @@
 import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import { requirePermissionOrResponse } from "@/lib/auth";
 import { computeDownloadsAnalytics } from "@/lib/downloads-analytics";
 import { fetchEventDownloadsDataset } from "@/lib/downloads-data";
 import { DownloadsQuerySchema, UuidSchema } from "@/lib/schemas";
@@ -19,18 +19,15 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ eventId: string }> },
 ) {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   const { eventId: rawEventId } = await context.params;
   const eventIdParsed = UuidSchema.safeParse(rawEventId);
   if (!eventIdParsed.success) {
     return NextResponse.json({ error: "Invalid event ID." }, { status: 400 });
   }
   const eventId = eventIdParsed.data;
+  const auth = await requirePermissionOrResponse("downloads.view", { eventId });
+  if (!auth.ok) return auth.response;
+  const { org } = auth;
   const supabase = await createSupabaseServerClient();
 
   const { data: event } = await supabase

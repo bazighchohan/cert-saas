@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import { requirePermissionForAction } from "@/lib/auth";
 import { resolveCuratedFont } from "@/lib/fonts";
 import {
   assertWithinPlan,
@@ -45,11 +45,13 @@ export async function addCertificateTypeAction(input: {
   eventId: string;
   label: string;
 }): Promise<TemplateActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("templates.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const addParsed = AddCertificateTypeSchema.safeParse(input);
   if (!addParsed.success) {
@@ -147,11 +149,13 @@ export async function renameCertificateTypeAction(input: {
   certTypeId: string;
   label: string;
 }): Promise<TemplateActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("templates.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const renParsed = RenameCertificateTypeSchema.safeParse(input);
   if (!renParsed.success) {
@@ -217,11 +221,13 @@ export async function selectTemplatePageAction(input: {
   certTypeId: string;
   pageIndex: number;
 }): Promise<TemplateActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("templates.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const selParsed = SelectTemplatePageSchema.safeParse(input);
   if (!selParsed.success) {
@@ -322,11 +328,13 @@ export async function deleteCertificateTypeAction(input: {
   eventId: string;
   certTypeId: string;
 }): Promise<TemplateActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("templates.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const delParsed = DeleteCertificateTypeSchema.safeParse(input);
   if (!delParsed.success) {
@@ -419,11 +427,13 @@ export interface SaveNamePlacementInput {
 export async function saveNamePlacementAction(
   input: SaveNamePlacementInput,
 ): Promise<TemplateActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("templates.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const placeParsed = SaveNamePlacementSchema.safeParse(input);
   if (!placeParsed.success) {

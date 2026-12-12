@@ -3,6 +3,16 @@ import "server-only";
 import { cache } from "react";
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
+import { NextResponse } from "next/server";
+import {
+  canOpenDashboard,
+  hasPermission,
+  normalizeOrgRole,
+  sanitizePermissionsOverride,
+  type OrgRole,
+  type Permission,
+  type PermissionsOverride,
+} from "@/lib/permissions";
 import {
   isPlanExpired,
   isPlanExpiringWithinDays,
@@ -10,7 +20,7 @@ import {
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export type OrgRole = "owner" | "admin";
+export type { OrgRole, Permission, PermissionsOverride };
 export type OrgStatus = "pending" | "active" | "rejected" | "suspended";
 
 export interface CurrentUser {
@@ -38,7 +48,14 @@ export interface CurrentOrg {
   hasPendingPurchase: boolean;
   hasExpiredPurchaseOnly: boolean;
   isReadOnly: boolean;
+  memberId: string | null;
+  displayName: string | null;
+  username: string | null;
   role: OrgRole;
+  permissionsOverride: PermissionsOverride;
+  eventIds: string[] | null;
+  disabled: boolean;
+  mustChangePassword: boolean;
   userId: string;
   userEmail: string;
 }
@@ -189,8 +206,11 @@ export async function findExistingOrgForUser(
   const admin = getSupabaseAdmin();
   const { data, error } = await admin
     .from("organization_members")
-    .select("role, organizations!inner(*)")
+    .select(
+      "id, role, display_name, username, permissions_override, event_ids, disabled, must_change_password, organizations!inner(*)",
+    )
     .eq("user_id", userId)
+    .order("disabled", { ascending: true })
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
@@ -295,7 +315,16 @@ export async function findExistingOrgForUser(
     hasPendingPurchase,
     hasExpiredPurchaseOnly,
     isReadOnly: status !== "active" || hasExpiredPurchaseOnly,
-    role: (data.role as OrgRole) ?? "owner",
+    memberId: typeof data.id === "string" ? data.id : null,
+    displayName: typeof data.display_name === "string" ? data.display_name : null,
+    username: typeof data.username === "string" ? data.username : null,
+    role: normalizeOrgRole(data.role),
+    permissionsOverride: sanitizePermissionsOverride(data.permissions_override),
+    eventIds: Array.isArray(data.event_ids)
+      ? (data.event_ids as unknown[]).filter((x): x is string => typeof x === "string")
+      : null,
+    disabled: Boolean(data.disabled),
+    mustChangePassword: Boolean(data.must_change_password),
     userId,
     userEmail,
   };
@@ -364,7 +393,14 @@ export async function provisionOrganizationForUser(
           hasPendingPurchase: false,
           hasExpiredPurchaseOnly: false,
           isReadOnly: true,
-          role: row.role || "owner",
+          memberId: null,
+          displayName: null,
+          username: null,
+          role: normalizeOrgRole(row.role || "owner"),
+          permissionsOverride: {},
+          eventIds: null,
+          disabled: false,
+          mustChangePassword: false,
           userId,
           userEmail,
         };
@@ -484,7 +520,14 @@ export async function provisionOrganizationForUser(
       hasPendingPurchase: false,
       hasExpiredPurchaseOnly: false,
       isReadOnly: true,
+      memberId: null,
+      displayName: null,
+      username: null,
       role: "owner",
+      permissionsOverride: {},
+      eventIds: null,
+      disabled: false,
+      mustChangePassword: false,
       userId,
       userEmail,
     };
@@ -596,6 +639,12 @@ export const getCurrentOrg = cache(async (): Promise<CurrentOrg | null> => {
   if (!org) {
     return null;
   }
+  if (org.disabled) {
+    const isSuperAdmin = await checkSuperAdminUserId(org.userId);
+    if (!isSuperAdmin) {
+      return null;
+    }
+  }
   if (org.status !== "active") {
     const isSuperAdmin = await checkSuperAdminUserId(org.userId);
     if (!isSuperAdmin) {
@@ -605,10 +654,169 @@ export const getCurrentOrg = cache(async (): Promise<CurrentOrg | null> => {
   return org;
 });
 
+export class PermissionError extends Error {
+  readonly status: 401 | 403;
+  readonly code:
+    | "UNAUTHORIZED"
+    | "ORG_NOT_ACTIVE"
+    | "MEMBER_DISABLED"
+    | "PASSWORD_CHANGE_REQUIRED"
+    | "FORBIDDEN";
+
+  constructor(
+    status: 401 | 403,
+    code:
+      | "UNAUTHORIZED"
+      | "ORG_NOT_ACTIVE"
+      | "MEMBER_DISABLED"
+      | "PASSWORD_CHANGE_REQUIRED"
+      | "FORBIDDEN",
+    message: string,
+  ) {
+    super(message);
+    this.name = "PermissionError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/**
+ * Central RBAC enforcement helper called in every dashboard route handler and
+ * server action. Verifies:
+ *  1. Authenticated session (`getCurrentUser()`)
+ *  2. Active organization membership (`!disabled`) and active org status
+ *  3. Password change completed (`!mustChangePassword`)
+ *  4. Effective permission (role defaults + per-user overrides + scanner `event_ids` scope)
+ */
+export async function requirePermission(
+  permission: Permission,
+  options?: { eventId?: string | null },
+): Promise<{ user: CurrentUser; org: CurrentOrg }> {
+  const user = await getCurrentUser();
+  if (!user) {
+    throw new PermissionError(401, "UNAUTHORIZED", "Unauthorized");
+  }
+
+  const [{ org }, isSuperAdmin] = await Promise.all([
+    getCurrentOrgResult(),
+    checkSuperAdminUserId(user.id),
+  ]);
+
+  if (!org) {
+    throw new PermissionError(
+      403,
+      "ORG_NOT_ACTIVE",
+      "Organization account not found or pending approval.",
+    );
+  }
+
+  if (org.disabled && !isSuperAdmin) {
+    throw new PermissionError(
+      403,
+      "MEMBER_DISABLED",
+      "Your staff account has been disabled by an administrator.",
+    );
+  }
+
+  if (org.status !== "active" && !isSuperAdmin) {
+    throw new PermissionError(
+      403,
+      "ORG_NOT_ACTIVE",
+      "Organization account is not active.",
+    );
+  }
+
+  if (org.mustChangePassword && !isSuperAdmin) {
+    throw new PermissionError(
+      403,
+      "PASSWORD_CHANGE_REQUIRED",
+      "You must change your temporary password before continuing.",
+    );
+  }
+
+  const allowed = hasPermission(
+    {
+      role: org.role,
+      disabled: org.disabled,
+      permissionsOverride: org.permissionsOverride,
+      eventIds: org.eventIds,
+    },
+    permission,
+    options,
+  );
+
+  if (!allowed) {
+    throw new PermissionError(
+      403,
+      "FORBIDDEN",
+      `Forbidden: missing required permission "${permission}".`,
+    );
+  }
+
+  return { user, org };
+}
+
+/**
+ * Route-handler wrapper around `requirePermission(...)` returning either
+ * `{ user, org }` or a JSON `NextResponse` (401/403).
+ */
+export async function requirePermissionOrResponse(
+  permission: Permission,
+  options?: { eventId?: string | null },
+): Promise<
+  | { ok: true; user: CurrentUser; org: CurrentOrg }
+  | { ok: false; response: NextResponse }
+> {
+  try {
+    const auth = await requirePermission(permission, options);
+    return { ok: true, ...auth };
+  } catch (err) {
+    if (err instanceof PermissionError) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: err.message, code: err.code },
+          { status: err.status, headers: { "Cache-Control": "no-store" } },
+        ),
+      };
+    }
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Forbidden", code: "FORBIDDEN" },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      ),
+    };
+  }
+}
+
+/**
+ * Server-action wrapper around `requirePermission(...)` returning either
+ * `{ ok: true, user, org }` or `{ ok: false, error }`.
+ */
+export async function requirePermissionForAction(
+  permission: Permission,
+  options?: { eventId?: string | null },
+): Promise<
+  | { ok: true; user: CurrentUser; org: CurrentOrg }
+  | { ok: false; error: string }
+> {
+  try {
+    const auth = await requirePermission(permission, options);
+    return { ok: true, ...auth };
+  } catch (err) {
+    if (err instanceof PermissionError) {
+      return { ok: false, error: err.message };
+    }
+    return { ok: false, error: "Forbidden." };
+  }
+}
+
 /**
  * Server Component / Server Action access gate:
- * Redirects unauthenticated users to `/login` and any logged-in user whose
- * organization is not `'active'` to `/pending` (exempting `super_admins`).
+ * Redirects unauthenticated users to `/login`, disabled members to `/login?error=disabled`,
+ * non-active orgs to `/pending`, first-login staff to `/staff/change-password`, and
+ * scanner accounts to `/scan` (exempting `super_admins`).
  */
 export async function requireDashboardAuth(): Promise<{
   user: CurrentUser;
@@ -627,8 +835,17 @@ export async function requireDashboardAuth(): Promise<{
       error || "Your organization could not be set up automatically.",
     );
   }
+  if (org.disabled && !isSuperAdmin) {
+    redirect("/login?error=disabled");
+  }
   if (org.status !== "active" && !isSuperAdmin) {
     redirect("/pending");
+  }
+  if (org.mustChangePassword && !isSuperAdmin) {
+    redirect("/staff/change-password");
+  }
+  if (!canOpenDashboard(org) && !isSuperAdmin) {
+    redirect("/scan");
   }
   return { user, org };
 }

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import { requirePermissionOrResponse } from "@/lib/auth";
 import { AttendeesQuerySchema, UuidSchema } from "@/lib/schemas";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -51,15 +51,6 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ eventId: string }> },
 ) {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return NextResponse.json(
-      { error: "Unauthorized", code: "UNAUTHORIZED" },
-      { status: 401, headers: { "Cache-Control": "no-store" } },
-    );
-  }
-
   const { eventId: rawEventId } = await context.params;
   const eventIdParsed = UuidSchema.safeParse(rawEventId);
   if (!eventIdParsed.success) {
@@ -69,6 +60,9 @@ export async function GET(
     );
   }
   const eventId = eventIdParsed.data;
+  const auth = await requirePermissionOrResponse("attendees.view", { eventId });
+  if (!auth.ok) return auth.response;
+  const { org } = auth;
   const supabase = await createSupabaseServerClient();
 
   // Verify the event belongs to the current organization and read its max_certificates

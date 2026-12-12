@@ -5,6 +5,7 @@ import {
   evaluateProxyAccessGate,
   type GateOrgStatus,
 } from "@/lib/access-gate";
+import { normalizeOrgRole, type OrgRole } from "@/lib/permissions";
 import { verifySameOriginRequest } from "@/lib/security-helpers";
 
 function copySetCookies(from: NextResponse, to: NextResponse): NextResponse {
@@ -78,6 +79,9 @@ export async function proxy(req: NextRequest) {
   let isSuperAdmin = false;
   let hasOrg = false;
   let orgStatus: GateOrgStatus | null = null;
+  let memberRole: OrgRole | null = null;
+  let memberDisabled = false;
+  let mustChangePassword = false;
 
   if (url && anonKey) {
     const supabase = createServerClient(url, anonKey, {
@@ -117,9 +121,12 @@ export async function proxy(req: NextRequest) {
           isSuperAdmin = Boolean(row.is_super_admin);
           hasOrg = Boolean(row.has_org);
           orgStatus = normalizeGateStatus(row.org_status);
+          memberRole = row.member_role ? normalizeOrgRole(row.member_role) : null;
+          memberDisabled = Boolean(row.member_disabled);
+          mustChangePassword = Boolean(row.must_change_password);
         }
       } else if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-        // Fallback if migration 014 RPC has not been applied yet in local dev
+        // Fallback if migration RPC has not been applied yet in local dev
         const adminClient = createClient(
           url,
           process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -133,8 +140,9 @@ export async function proxy(req: NextRequest) {
             .maybeSingle(),
           adminClient
             .from("organization_members")
-            .select("organizations!inner(status)")
+            .select("role, disabled, must_change_password, organizations!inner(status)")
             .eq("user_id", user.id)
+            .order("disabled", { ascending: true })
             .order("created_at", { ascending: true })
             .limit(1)
             .maybeSingle(),
@@ -148,6 +156,11 @@ export async function proxy(req: NextRequest) {
         if (orgObj) {
           hasOrg = true;
           orgStatus = normalizeGateStatus(orgObj.status);
+          memberRole = memRes.data?.role
+            ? normalizeOrgRole(memRes.data.role)
+            : null;
+          memberDisabled = Boolean(memRes.data?.disabled);
+          mustChangePassword = Boolean(memRes.data?.must_change_password);
         }
       }
     }
@@ -160,6 +173,9 @@ export async function proxy(req: NextRequest) {
     isSuperAdmin,
     hasOrg,
     orgStatus,
+    memberRole,
+    memberDisabled,
+    mustChangePassword,
     requestedNext: req.nextUrl.searchParams.get("next"),
   });
 
@@ -192,6 +208,9 @@ export async function proxy(req: NextRequest) {
 export const config = {
   matcher: [
     "/pending",
+    "/scan",
+    "/scan/:path*",
+    "/staff/change-password",
     "/dashboard",
     "/dashboard/:path*",
     "/superadmin",

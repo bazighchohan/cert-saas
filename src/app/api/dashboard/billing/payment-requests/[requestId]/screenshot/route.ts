@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentOrgResult, getCurrentUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 import { UuidSchema } from "@/lib/schemas";
 import { isUserInSuperAdminsTable } from "@/lib/superadmin";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -75,7 +76,11 @@ export async function GET(
 
   const canView =
     isSuperAdmin ||
-    (Boolean(org) && org!.status === "active" && reqRow.org_id === org!.id);
+    (Boolean(org) &&
+      !org!.disabled &&
+      org!.status === "active" &&
+      reqRow.org_id === org!.id &&
+      hasPermission(org!, "billing.view"));
   if (!canView) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { validateAttendeeFields } from "@/lib/attendee-validation";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import { requirePermissionForAction } from "@/lib/auth";
 import {
   assertWithinPlan,
   isPlanEnforcementError,
@@ -117,11 +117,13 @@ export async function addAttendeeAction(input: {
   note?: string;
   certificateTypeIds: string[];
 }): Promise<AttendeeActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("attendees.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const writeGuard = await enforceWriteAccess(org.id, input.eventId);
   if (!writeGuard.ok) {
@@ -284,11 +286,13 @@ export async function updateAttendeeAction(input: {
   email?: string | null;
   note?: string | null;
 }): Promise<AttendeeActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("attendees.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const writeGuard = await enforceWriteAccess(org.id, input.eventId);
   if (!writeGuard.ok) {
@@ -390,11 +394,13 @@ export async function deleteAttendeeAction(input: {
   eventId: string;
   attendeeId: string;
 }): Promise<AttendeeActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("attendees.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const delParsed = DeleteAttendeeInputSchema.safeParse(input);
   if (!delParsed.success) {
@@ -459,11 +465,13 @@ export async function bulkDeleteAttendeesAction(input: {
   eventId: string;
   attendeeIds: string[];
 }): Promise<AttendeeActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("attendees.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const writeGuard = await enforceWriteAccess(org.id, input.eventId);
   if (!writeGuard.ok) {
@@ -526,11 +534,13 @@ export async function setAttendeeCertificateTypeAction(input: {
   certificateTypeId: string;
   assigned: boolean;
 }): Promise<AttendeeActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("attendees.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const setParsed = SetAttendeeCertTypeInputSchema.safeParse(input);
   if (!setParsed.success) {
@@ -670,11 +680,13 @@ export async function bulkSetCertificateTypeAction(input: {
   certificateTypeId: string;
   assigned: boolean;
 }): Promise<AttendeeActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("attendees.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const bulkSetParsed = BulkSetCertTypeInputSchema.safeParse(input);
   if (!bulkSetParsed.success) {
@@ -843,11 +855,13 @@ export async function resetAttendeeDownloadsAction(input: {
   attendeeId: string;
   attendeeCertificateId?: string;
 }): Promise<AttendeeActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("certificates.revoke", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const resetParsed = ResetAttendeeDownloadsInputSchema.safeParse(input);
   if (!resetParsed.success) {
@@ -929,11 +943,13 @@ export async function saveAttendeeIssueNoteAction(input: {
   attendeeId: string;
   issueNote: string;
 }): Promise<AttendeeActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in." };
+  const auth = await requirePermissionForAction("attendees.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const writeGuard = await enforceWriteAccess(org.id, input.eventId);
   if (!writeGuard.ok) {

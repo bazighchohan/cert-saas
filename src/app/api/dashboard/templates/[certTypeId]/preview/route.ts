@@ -2,7 +2,7 @@ import "server-only";
 
 import { PDFDocument } from "pdf-lib";
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import { requirePermissionOrResponse } from "@/lib/auth";
 import { UuidSchema } from "@/lib/schemas";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -20,11 +20,9 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ certTypeId: string }> },
 ) {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requirePermissionOrResponse("events.view");
+  if (!auth.ok) return auth.response;
+  const { org } = auth;
 
   const { certTypeId: rawCertTypeId } = await context.params;
   const parsedId = UuidSchema.safeParse(rawCertTypeId);

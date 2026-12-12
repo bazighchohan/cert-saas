@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
+import { requirePermissionForAction } from "@/lib/auth";
 import {
   executeEventDataPurge,
   filterSafeOrgPaths,
@@ -136,7 +136,7 @@ function validateCommonDetails(input: {
 }
 
 function mapSlotRpcError(rawMessage: string): {
-  code?: EventActionResult["code"];
+  code: EventActionResult["code"];
   error: string;
 } {
   if (rawMessage.includes("PURCHASE_PENDING")) {
@@ -179,6 +179,7 @@ function mapSlotRpcError(rawMessage: string): {
     };
   }
   return {
+    code: undefined,
     error: "Failed to create event. Please try again.",
   };
 }
@@ -192,11 +193,11 @@ function mapSlotRpcError(rawMessage: string): {
 export async function createEventAction(
   input: CreateEventInput,
 ): Promise<EventActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in to create an event." };
+  const auth = await requirePermissionForAction("events.edit");
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const zodParsed = EventDetailsInputSchema.safeParse(input);
   if (!zodParsed.success) {
@@ -274,11 +275,13 @@ export async function createEventAction(
 export async function updateEventOverviewAction(
   input: UpdateEventOverviewInput,
 ): Promise<EventActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in to update an event." };
+  const auth = await requirePermissionForAction("events.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const ovParsed = UpdateEventOverviewSchema.safeParse(input);
   if (!ovParsed.success) {
@@ -383,11 +386,13 @@ export async function updateEventOverviewAction(
 export async function updateEventSettingsAction(
   input: UpdateEventSettingsInput,
 ): Promise<EventActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in to update event settings." };
+  const auth = await requirePermissionForAction("events.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const settingsParsed = UpdateEventSettingsSchema.safeParse(input);
   if (!settingsParsed.success) {
@@ -542,11 +547,13 @@ export async function deleteEventDataAction(input: {
   eventId: string;
   confirmSlug: string;
 }): Promise<EventActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in to delete event data." };
+  const auth = await requirePermissionForAction("events.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const parsed = DeleteEventDataSchema.safeParse(input);
   if (!parsed.success) {
@@ -667,7 +674,7 @@ export async function deleteEventDataAction(input: {
         async getOrgScopedPaths() {
           return { templatePaths: [], proofPaths: [] };
         },
-        async purgeOrganizationRows() {},
+        async purgeOrganizationRows() { },
       },
     });
   } catch (err) {
@@ -696,11 +703,13 @@ export async function deleteEventAction(input: {
   eventId: string;
   confirmSlug: string;
 }): Promise<EventActionResult> {
-  const user = await getCurrentUser();
-  const org = await getCurrentOrg();
-  if (!user || !org) {
-    return { error: "You must be signed in to delete an event." };
+  const auth = await requirePermissionForAction("events.edit", {
+    eventId: input.eventId,
+  });
+  if (!auth.ok) {
+    return { error: auth.error };
   }
+  const { user, org } = auth;
 
   const delParsed = DeleteEventSchema.safeParse(input);
   if (!delParsed.success) {

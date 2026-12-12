@@ -1,3 +1,5 @@
+import type { OrgRole } from "./permissions";
+
 export type GateOrgStatus = "pending" | "active" | "rejected" | "suspended";
 
 export type ProxyGateDecision =
@@ -6,7 +8,12 @@ export type ProxyGateDecision =
   | {
       action: "json_error";
       httpStatus: 401 | 403;
-      code: "UNAUTHORIZED" | "ORG_NOT_ACTIVE";
+      code:
+        | "UNAUTHORIZED"
+        | "ORG_NOT_ACTIVE"
+        | "MEMBER_DISABLED"
+        | "PASSWORD_CHANGE_REQUIRED"
+        | "FORBIDDEN_ROLE";
       error: string;
       orgStatus?: GateOrgStatus | null;
       redirectTo?: string;
@@ -32,6 +39,9 @@ export function evaluateProxyAccessGate(input: {
   isSuperAdmin: boolean;
   hasOrg: boolean;
   orgStatus: GateOrgStatus | null;
+  memberRole?: OrgRole | null;
+  memberDisabled?: boolean;
+  mustChangePassword?: boolean;
   requestedNext?: string | null;
 }): ProxyGateDecision {
   const {
@@ -41,6 +51,9 @@ export function evaluateProxyAccessGate(input: {
     isSuperAdmin,
     hasOrg,
     orgStatus,
+    memberRole = null,
+    memberDisabled = false,
+    mustChangePassword = false,
     requestedNext,
   } = input;
 
@@ -54,6 +67,8 @@ export function evaluateProxyAccessGate(input: {
     pathname === "/superadmin" || pathname.startsWith("/superadmin/");
 
   const isPendingPage = pathname === "/pending";
+  const isStaffChangePasswordPage = pathname === "/staff/change-password";
+  const isScanPage = pathname === "/scan" || pathname.startsWith("/scan/");
 
   const isDashboardApi =
     pathname.startsWith("/api/dashboard/") ||
@@ -71,10 +86,10 @@ export function evaluateProxyAccessGate(input: {
         error: "Unauthorized",
       };
     }
-    if (isPendingPage) {
+    if (isPendingPage || isStaffChangePasswordPage) {
       return { action: "redirect", destination: "/login" };
     }
-    if (isDashboardPage || isSuperAdminPage) {
+    if (isDashboardPage || isSuperAdminPage || isScanPage) {
       const encoded = encodeURIComponent(`${pathname}${search}`);
       return {
         action: "redirect",
@@ -84,13 +99,38 @@ export function evaluateProxyAccessGate(input: {
     return { action: "allow" };
   }
 
+  // Disabled members lose access on the next request
+  if (memberDisabled && !isSuperAdmin) {
+    if (isDashboardApi) {
+      return {
+        action: "json_error",
+        httpStatus: 403,
+        code: "MEMBER_DISABLED",
+        error: "Your staff account has been disabled by an administrator.",
+        redirectTo: "/login?error=disabled",
+      };
+    }
+    if (isDashboardPage || isScanPage || isPendingPage || isStaffChangePasswordPage) {
+      return { action: "redirect", destination: "/login?error=disabled" };
+    }
+  }
+
   // Logged-in user: check active status vs superadmin exemption
   const isOrgActive = hasOrg && orgStatus === "active";
   const isBlockedByOrgGate = !isSuperAdmin && !isOrgActive;
 
   if (pathname === "/login" || pathname === "/signup") {
+    if (memberDisabled && !isSuperAdmin) {
+      return { action: "allow" };
+    }
     if (isBlockedByOrgGate) {
       return { action: "redirect", destination: "/pending" };
+    }
+    if (mustChangePassword && !isSuperAdmin) {
+      return { action: "redirect", destination: "/staff/change-password" };
+    }
+    if (memberRole === "scanner" && !isSuperAdmin) {
+      return { action: "redirect", destination: "/scan" };
     }
     const safeDest =
       requestedNext &&
@@ -103,7 +143,13 @@ export function evaluateProxyAccessGate(input: {
 
   if (isPendingPage) {
     if (isOrgActive && !isSuperAdmin) {
-      return { action: "redirect", destination: "/dashboard" };
+      if (mustChangePassword) {
+        return { action: "redirect", destination: "/staff/change-password" };
+      }
+      return {
+        action: "redirect",
+        destination: memberRole === "scanner" ? "/scan" : "/dashboard",
+      };
     }
     return { action: "allow" };
   }
@@ -126,6 +172,37 @@ export function evaluateProxyAccessGate(input: {
       orgStatus,
       redirectTo: "/pending",
     };
+  }
+
+  // Mandatory password change on first login for staff accounts
+  if (mustChangePassword && !isSuperAdmin) {
+    if (isDashboardApi) {
+      return {
+        action: "json_error",
+        httpStatus: 403,
+        code: "PASSWORD_CHANGE_REQUIRED",
+        error: "You must change your temporary password before continuing.",
+        redirectTo: "/staff/change-password",
+      };
+    }
+    if (isDashboardPage || isScanPage) {
+      return { action: "redirect", destination: "/staff/change-password" };
+    }
+  }
+
+  // Scanners cannot open the /dashboard workspace or call /api/dashboard/*
+  if (memberRole === "scanner" && !isSuperAdmin) {
+    if (isDashboardApi) {
+      return {
+        action: "json_error",
+        httpStatus: 403,
+        code: "FORBIDDEN_ROLE",
+        error: "Scanner accounts cannot access dashboard endpoints.",
+      };
+    }
+    if (isDashboardPage) {
+      return { action: "redirect", destination: "/scan" };
+    }
   }
 
   return { action: "allow" };

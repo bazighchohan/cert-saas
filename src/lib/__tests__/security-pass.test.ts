@@ -294,7 +294,7 @@ describe("Safe client error sanitization & Storage privacy/TTL guards", () => {
     const choice = {
       selectionType: "preset" as const,
       planId: presets[0]!.id,
-      events: presets[0]!.eventsIncluded,
+      events: presets[0]!.eventsCount,
       certsPerEvent: presets[0]!.certsPerEvent,
       months: presets[0]!.months,
     };

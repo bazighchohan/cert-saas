@@ -7,6 +7,7 @@ import {
   getCurrentUser,
   resolveOrganizationName,
 } from "@/lib/auth";
+import { canOpenDashboard } from "@/lib/permissions";
 import { isUserInSuperAdminsTable } from "@/lib/superadmin";
 import DashboardShell from "./DashboardShell";
 import ProvisionOrgErrorCard from "./ProvisionOrgErrorCard";
@@ -46,8 +47,20 @@ export default async function DashboardLayout({
     );
   }
 
+  if (org.disabled && !isSuperAdmin) {
+    redirect("/login?error=disabled");
+  }
+
   if (org.status !== "active" && !isSuperAdmin) {
     redirect("/pending");
+  }
+
+  if (org.mustChangePassword && !isSuperAdmin) {
+    redirect("/staff/change-password");
+  }
+
+  if (!canOpenDashboard(org) && !isSuperAdmin) {
+    redirect("/scan");
   }
 
   return (

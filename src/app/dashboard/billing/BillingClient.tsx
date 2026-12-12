@@ -423,11 +423,19 @@ export default function BillingClient({
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Public Retention
+            Staff Seats
           </span>
-          <p className="mt-2 text-2xl font-bold text-slate-900">12 months</p>
+          <p className="mt-2 text-2xl font-bold text-slate-900">
+            {data.staffUsed} / {data.maxStaff} staff
+          </p>
           <p className="mt-1 text-xs text-slate-500">
-            Released certificates stay downloadable for 12 months
+            Active team members across roles ·{" "}
+            <Link
+              href="/dashboard/settings/staff"
+              className="font-semibold text-indigo-600 hover:underline"
+            >
+              Manage staff
+            </Link>
           </p>
         </div>
       </section>

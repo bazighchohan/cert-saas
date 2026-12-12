@@ -293,6 +293,7 @@ describe("Access gate across proxy, dashboard routes, server actions, and API ro
       "src/app/dashboard/events/[eventId]/attendee-actions.ts",
       "src/app/dashboard/events/[eventId]/template-actions.ts",
       "src/app/dashboard/settings/actions.ts",
+      "src/app/dashboard/settings/staff/actions.ts",
       "src/app/dashboard/billing/actions.ts",
       "src/app/api/dashboard/billing/purchases/route.ts",
       "src/app/api/dashboard/billing/topups/route.ts",
@@ -311,6 +312,7 @@ describe("Access gate across proxy, dashboard routes, server actions, and API ro
       assert.ok(
         src.includes("getCurrentOrg") ||
           src.includes("requireDashboardAuth") ||
+          src.includes("requirePermission") ||
           src.includes("getCurrentSuperAdmin"),
         `Expected ${relFile} to enforce active organization / superadmin server-side gate`,
       );

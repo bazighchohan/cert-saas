@@ -95,6 +95,8 @@ export interface OrgUsageSummary {
   eventsSlotsRemaining: number;
   soonestActiveExpiry: string | null;
   certificatesUsed: number;
+  staffUsed: number;
+  maxStaff: number;
   createEventBlock: CreateEventBlockInfo | null;
 }
 
@@ -298,21 +300,27 @@ export const getOrgPlanAndUsage = cache(async (): Promise<OrgUsageSummary> => {
   const { user, org } = await requireDashboardAuth();
   const supabase = await createSupabaseServerClient();
 
-  const [purchasesRes, eventsCountRes, certsCountRes] = await Promise.all([
-    supabase
-      .from("purchases")
-      .select("*")
-      .eq("org_id", org.id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("events")
-      .select("id", { count: "exact", head: true })
-      .eq("org_id", org.id),
-    supabase
-      .from("attendee_certificates")
-      .select("id", { count: "exact", head: true })
-      .eq("org_id", org.id),
-  ]);
+  const [purchasesRes, eventsCountRes, certsCountRes, staffCountRes] =
+    await Promise.all([
+      supabase
+        .from("purchases")
+        .select("*")
+        .eq("org_id", org.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("events")
+        .select("id", { count: "exact", head: true })
+        .eq("org_id", org.id),
+      supabase
+        .from("attendee_certificates")
+        .select("id", { count: "exact", head: true })
+        .eq("org_id", org.id),
+      supabase
+        .from("organization_members")
+        .select("id", { count: "exact", head: true })
+        .eq("org_id", org.id)
+        .eq("disabled", false),
+    ]);
 
   const nowMs = Date.now();
   const purchases = (
@@ -393,6 +401,14 @@ export const getOrgPlanAndUsage = cache(async (): Promise<OrgUsageSummary> => {
     }
   }
 
+  const rawActivePurchases = ((purchasesRes.data ?? []) as Array<Record<string, unknown>>).filter(
+    (r) => activeIds.has(String(r.id)),
+  );
+  const maxStaff = rawActivePurchases.reduce(
+    (best, row) => Math.max(best, Number(row.max_staff ?? 5)),
+    rawActivePurchases.length > 0 ? 1 : 5,
+  );
+
   return {
     org,
     user,
@@ -405,6 +421,8 @@ export const getOrgPlanAndUsage = cache(async (): Promise<OrgUsageSummary> => {
     eventsSlotsRemaining,
     soonestActiveExpiry,
     certificatesUsed: certsCountRes.count ?? 0,
+    staffUsed: staffCountRes.count ?? 1,
+    maxStaff,
     createEventBlock,
   };
 });
