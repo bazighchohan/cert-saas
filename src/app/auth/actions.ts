@@ -22,7 +22,7 @@ import {
   SignupInputSchema,
 } from "@/lib/schemas";
 import { formatZodError, sanitizeClientErrorMessage } from "@/lib/security";
-import { executePilotSignup } from "@/lib/signup-flow";
+import { executeOrganizationSignup } from "@/lib/signup-flow";
 import { isUserInSuperAdminsTable } from "@/lib/superadmin";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -98,7 +98,7 @@ export async function signupAction(input: {
   ]);
   const admin = getSupabaseAdmin();
 
-  const outcome = await executePilotSignup(
+  const outcome = await executeOrganizationSignup(
     {
       orgName,
       contactName: data.contactName,

@@ -47,14 +47,13 @@ export default function RequestsQueueClient({
 
   const [tab, setTab] = useState<"pending" | "all">("pending");
   const [search, setSearch] = useState("");
-  const [approvingPilotId, setApprovingPilotId] = useState<string | null>(null);
 
-  // Paid approval modal
-  const [paidTarget, setPaidTarget] = useState<SignupRequestQueueRow | null>(
+  // Approval modal (with optional private payment note)
+  const [approveTarget, setApproveTarget] = useState<SignupRequestQueueRow | null>(
     null,
   );
-  const [paidNote, setPaidNote] = useState("");
-  const [paidSubmitting, setPaidSubmitting] = useState(false);
+  const [paymentNote, setPaymentNote] = useState("");
+  const [approveSubmitting, setApproveSubmitting] = useState(false);
 
   // Reject modal (required reason)
   const [rejectTarget, setRejectTarget] =
@@ -82,62 +81,32 @@ export default function RequestsQueueClient({
     });
   }, [data.requests, tab, search]);
 
-  async function handleApprovePilot(row: SignupRequestQueueRow) {
-    if (!row.purchaseId) {
-      showToast("Missing initial purchase record on this request.", "error");
-      return;
-    }
-
-    setApprovingPilotId(row.orgId);
-    try {
-      const res = await superAdminApproveSignupRequestAction({
-        orgId: row.orgId,
-        purchaseId: row.purchaseId,
-        mode: "pilot",
-      });
-      if (res.error) {
-        showToast(res.error, "error");
-        return;
-      }
-      showToast(
-        `Approved "${row.orgName}" as Pilot (100% discount · ${row.months} months active).`,
-        "success",
-      );
-      router.refresh();
-    } catch {
-      showToast("Failed to approve pilot request.", "error");
-    } finally {
-      setApprovingPilotId(null);
-    }
-  }
-
-  async function handleApprovePaidSubmit(e: FormEvent) {
+  async function handleApproveSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!paidTarget?.purchaseId) return;
+    if (!approveTarget?.purchaseId) return;
 
-    setPaidSubmitting(true);
+    setApproveSubmitting(true);
     try {
       const res = await superAdminApproveSignupRequestAction({
-        orgId: paidTarget.orgId,
-        purchaseId: paidTarget.purchaseId,
-        mode: "paid",
-        paymentNote: paidNote.trim() || undefined,
+        orgId: approveTarget.orgId,
+        purchaseId: approveTarget.purchaseId,
+        paymentNote: paymentNote.trim() || undefined,
       });
       if (res.error) {
         showToast(res.error, "error");
         return;
       }
       showToast(
-        `Approved "${paidTarget.orgName}" as Paid (PKR ${paidTarget.finalPricePkr.toLocaleString()}).`,
+        `Approved "${approveTarget.orgName}" (PKR ${approveTarget.finalPricePkr.toLocaleString()}).`,
         "success",
       );
-      setPaidTarget(null);
-      setPaidNote("");
+      setApproveTarget(null);
+      setPaymentNote("");
       router.refresh();
     } catch {
-      showToast("Failed to approve paid request.", "error");
+      showToast("Failed to approve request.", "error");
     } finally {
-      setPaidSubmitting(false);
+      setApproveSubmitting(false);
     }
   }
 
@@ -182,7 +151,7 @@ export default function RequestsQueueClient({
             Organization Signup Requests ({data.pendingCount} pending)
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Review pilot and paid signup requests. Every action is idempotent,
+            Review organization signup requests. Every action is idempotent,
             gated by <code className="font-mono text-xs">public.super_admins</code>,
             and recorded in <code className="font-mono text-xs">audit_log</code>.
           </p>
@@ -284,7 +253,7 @@ export default function RequestsQueueClient({
                           )}
                           {row.orgStatus === "active" && (
                             <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-                              {row.isPilot ? "Approved · Pilot" : "Approved · Paid"}
+                              Approved
                             </span>
                           )}
                           {row.orgStatus === "rejected" && (
@@ -361,31 +330,17 @@ export default function RequestsQueueClient({
                           <div className="flex flex-wrap justify-end gap-1.5">
                             <Button
                               size="sm"
-                              loading={approvingPilotId === row.orgId}
-                              disabled={
-                                !row.purchaseId || approvingPilotId !== null
-                              }
-                              onClick={() => handleApprovePilot(row)}
-                            >
-                              Approve as Pilot
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={
-                                !row.purchaseId || approvingPilotId !== null
-                              }
+                              disabled={!row.purchaseId}
                               onClick={() => {
-                                setPaidTarget(row);
-                                setPaidNote("");
+                                setApproveTarget(row);
+                                setPaymentNote("");
                               }}
                             >
-                              Approve as Paid
+                              Approve
                             </Button>
                             <Button
                               size="sm"
                               variant="danger"
-                              disabled={approvingPilotId !== null}
                               onClick={() => {
                                 setRejectTarget(row);
                                 setRejectReason("");
@@ -412,28 +367,28 @@ export default function RequestsQueueClient({
         </div>
       )}
 
-      {/* Modal: Approve as Paid */}
+      {/* Modal: Approve Request */}
       <Modal
-        open={Boolean(paidTarget)}
-        onClose={() => !paidSubmitting && setPaidTarget(null)}
+        open={Boolean(approveTarget)}
+        onClose={() => !approveSubmitting && setApproveTarget(null)}
         title={
-          paidTarget
-            ? `Approve "${paidTarget.orgName}" as Paid`
-            : "Approve as Paid"
+          approveTarget
+            ? `Approve "${approveTarget.orgName}"`
+            : "Approve Request"
         }
-        description="Activates both the organization and package purchase immediately (is_pilot = false)."
+        description="Activates both the organization and package purchase immediately."
       >
-        {paidTarget && (
-          <form onSubmit={handleApprovePaidSubmit} className="space-y-4">
+        {approveTarget && (
+          <form onSubmit={handleApproveSubmit} className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
               <p className="font-bold text-slate-900">
-                {paidTarget.planSummary}
+                {approveTarget.planSummary}
               </p>
               <p className="mt-1">
-                List Price: PKR {paidTarget.listPricePkr.toLocaleString()} ·
-                Final Paid Amount:{" "}
+                List Price: PKR {approveTarget.listPricePkr.toLocaleString()} ·
+                Final Amount:{" "}
                 <strong className="font-mono text-indigo-700">
-                  PKR {paidTarget.finalPricePkr.toLocaleString()}
+                  PKR {approveTarget.finalPricePkr.toLocaleString()}
                 </strong>
               </p>
             </div>
@@ -441,9 +396,9 @@ export default function RequestsQueueClient({
             <Input
               label="Private Payment Note (optional)"
               placeholder="e.g. Received PKR via Meezan IBFT ref #88412"
-              value={paidNote}
-              onChange={(e) => setPaidNote(e.target.value)}
-              disabled={paidSubmitting}
+              value={paymentNote}
+              onChange={(e) => setPaymentNote(e.target.value)}
+              disabled={approveSubmitting}
             />
 
             <div className="flex justify-end gap-2 pt-2">
@@ -451,13 +406,13 @@ export default function RequestsQueueClient({
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => setPaidTarget(null)}
-                disabled={paidSubmitting}
+                onClick={() => setApproveTarget(null)}
+                disabled={approveSubmitting}
               >
                 Cancel
               </Button>
-              <Button type="submit" size="sm" loading={paidSubmitting}>
-                Confirm Paid Approval
+              <Button type="submit" size="sm" loading={approveSubmitting}>
+                Approve
               </Button>
             </div>
           </form>

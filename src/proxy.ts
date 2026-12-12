@@ -30,7 +30,7 @@ function normalizeGateStatus(raw: unknown): GateOrgStatus | null {
  * Next.js 16 Proxy:
  * - Enforces CSRF same-origin verification on cookie-authenticated API mutations.
  * - Refreshes the Supabase Auth session cookie via @supabase/ssr.
- * - Enforces the pilot approval access gate: any logged-in user whose organization
+ * - Enforces the organization approval access gate: any logged-in user whose organization
  *   is not 'active' is redirected from EVERY /dashboard route to /pending and
  *   blocked with 403 on EVERY /api/dashboard route (super_admins are exempt).
  */

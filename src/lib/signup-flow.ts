@@ -7,7 +7,7 @@ import {
   type PricingConfig,
 } from "@/lib/pricing";
 
-export interface PilotSignupResolvedPlan {
+export interface OrganizationSignupResolvedPlan {
   planId: string | null;
   planSummary: string;
   kind: PackageKind;
@@ -18,7 +18,7 @@ export interface PilotSignupResolvedPlan {
   priceSnapshot: Record<string, unknown>;
 }
 
-export interface PilotSignupFlowInput {
+export interface OrganizationSignupFlowInput {
   orgName: string;
   contactName: string;
   email: string;
@@ -32,7 +32,7 @@ export interface PilotSignupFlowInput {
   idempotencyKey?: string;
 }
 
-export interface PilotSignupDeps {
+export interface OrganizationSignupDeps {
   pricingConfig: PricingConfig;
   presets: PricedPlanPreset[];
   createAuthUser: (params: {
@@ -75,18 +75,18 @@ export interface PilotSignupDeps {
     orgId: string;
     purchaseId: string;
     alreadyExisted: boolean;
-    resolvedPlan: PilotSignupResolvedPlan;
+    resolvedPlan: OrganizationSignupResolvedPlan;
   }) => Promise<{ redirectTo?: string } | void>;
 }
 
-export interface PilotSignupOutcome {
+export interface OrganizationSignupOutcome {
   success?: boolean;
   error?: string;
   orgId?: string;
   purchaseId?: string;
   alreadyExisted?: boolean;
   redirectTo?: string;
-  resolvedPlan?: PilotSignupResolvedPlan;
+  resolvedPlan?: OrganizationSignupResolvedPlan;
 }
 
 /**
@@ -103,7 +103,7 @@ export function resolveSignupPlanOnServer(
   },
   pricingConfig: PricingConfig,
   presets: PricedPlanPreset[],
-): { ok: true; plan: PilotSignupResolvedPlan } | { ok: false; error: string } {
+): { ok: true; plan: OrganizationSignupResolvedPlan } | { ok: false; error: string } {
   let planId: string | null = null;
   let kind: PackageKind = "custom";
   let eventsTotal: number;
@@ -185,10 +185,10 @@ export function resolveSignupPlanOnServer(
 }
 
 // Per-process serialization map keyed by normalized email to deduplicate rapid double-clicks
-const inflightSignupByEmail = new Map<string, Promise<PilotSignupOutcome>>();
+const inflightSignupByEmail = new Map<string, Promise<OrganizationSignupOutcome>>();
 
 /**
- * Executes the idempotent pilot signup flow:
+ * Executes the idempotent organization signup flow:
  * 1. Serializes concurrent double-clicks for the same email.
  * 2. Recomputes the exact package price on the server.
  * 3. Creates the user with `email_confirm: true` (no email confirmation required) —
@@ -196,17 +196,17 @@ const inflightSignupByEmail = new Map<string, Promise<PilotSignupOutcome>>();
  * 4. Runs `signup_pending_organization` inside one atomic Postgres transaction.
  * 5. Signs the user in and redirects to `/pending` (or `/dashboard` if already active).
  */
-export async function executePilotSignup(
-  input: PilotSignupFlowInput,
-  deps: PilotSignupDeps,
-): Promise<PilotSignupOutcome> {
+export async function executeOrganizationSignup(
+  input: OrganizationSignupFlowInput,
+  deps: OrganizationSignupDeps,
+): Promise<OrganizationSignupOutcome> {
   const emailKey = input.email.trim().toLowerCase();
   const existingTask = inflightSignupByEmail.get(emailKey);
   if (existingTask) {
     return existingTask;
   }
 
-  const task = (async (): Promise<PilotSignupOutcome> => {
+  const task = (async (): Promise<OrganizationSignupOutcome> => {
     const planRes = resolveSignupPlanOnServer(
       {
         selectionType: input.selectionType,

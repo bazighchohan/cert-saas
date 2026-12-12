@@ -25,7 +25,6 @@ export type PaymentMethod =
   | "bank"
   | "jazzcash"
   | "easypaisa"
-  | "pilot"
   | "manual"
   | "safepay";
 
@@ -43,7 +42,6 @@ export interface PurchaseRow {
   listPricePkr: number;
   discountPkr: number;
   finalPricePkr: number;
-  isPilot: boolean;
   paymentMethod: PaymentMethod | null;
   transactionReference: string | null;
   hasScreenshot: boolean;
@@ -203,7 +201,7 @@ export function mapPurchaseRow(
   const rawMethod = r.payment_method ? String(r.payment_method) : null;
   const paymentMethod: PaymentMethod | null =
     rawMethod &&
-      ["bank", "jazzcash", "easypaisa", "pilot", "manual"].includes(rawMethod)
+      ["bank", "jazzcash", "easypaisa", "manual", "safepay"].includes(rawMethod)
       ? (rawMethod as PaymentMethod)
       : null;
 
@@ -221,7 +219,6 @@ export function mapPurchaseRow(
     listPricePkr: Number(r.list_price_pkr ?? 0),
     discountPkr: Number(r.discount_pkr ?? 0),
     finalPricePkr: Number(r.final_price_pkr ?? 0),
-    isPilot: Boolean(r.is_pilot),
     paymentMethod,
     transactionReference:
       typeof r.transaction_reference === "string"
@@ -259,7 +256,7 @@ export function mapTopupRow(
   const rawMethod = r.payment_method ? String(r.payment_method) : null;
   const paymentMethod: PaymentMethod | null =
     rawMethod &&
-      ["bank", "jazzcash", "easypaisa", "pilot", "manual"].includes(rawMethod)
+      ["bank", "jazzcash", "easypaisa", "manual", "safepay"].includes(rawMethod)
       ? (rawMethod as PaymentMethod)
       : null;
 
@@ -333,7 +330,6 @@ export const getOrgPlanAndUsage = cache(async (): Promise<OrgUsageSummary> => {
       certsPerEvent: p.certsPerEvent,
       months: p.months,
       status: p.status,
-      isPilot: p.isPilot,
       startsAt: p.startsAt,
       expiresAt: p.expiresAt,
       createdAt: p.createdAt,
@@ -614,9 +610,7 @@ export async function getOrgEventById(
   const isPurchaseExpired = purchaseStatus === "expired";
 
   const packageLabel = linkedPurchase
-    ? linkedPurchase.isPilot
-      ? "Pilot Package"
-      : `${linkedPurchase.kind.toUpperCase()} Package`
+    ? `${linkedPurchase.kind.toUpperCase()} Package`
     : org.packageLabel;
 
   return {

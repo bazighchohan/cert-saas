@@ -4,7 +4,6 @@ import type { Metadata } from "next";
 import MarketingShell from "@/components/marketing/MarketingShell";
 import PricingCardsSection from "@/components/pricing/PricingCardsSection";
 import { getCurrentUser } from "@/lib/auth";
-import { isPilotBannerEnabled } from "@/lib/feature-flags";
 import { getPricingAndPresets } from "@/lib/pricing-server";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +30,6 @@ export default async function PricingPage() {
           pricingConfig={pricingConfig}
           presets={presets}
           isSignedIn={Boolean(user)}
-          showPilotBanner={isPilotBannerEnabled()}
           headingLevel="h1"
         />
       </div>

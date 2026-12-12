@@ -5,10 +5,7 @@ import Link from "next/link";
 import MarketingShell from "@/components/marketing/MarketingShell";
 import PricingCardsSection from "@/components/pricing/PricingCardsSection";
 import { getCurrentUser } from "@/lib/auth";
-import {
-  getSupportWhatsappInfo,
-  isPilotBannerEnabled,
-} from "@/lib/feature-flags";
+import { getSupportWhatsappInfo } from "@/lib/feature-flags";
 import { getPricingAndPresets } from "@/lib/pricing-server";
 
 // Dynamic so changing pricing_config updates every price on / without redeploying
@@ -73,8 +70,8 @@ const FEATURE_HIGHLIGHTS = [
 
 const FAQS = [
   {
-    q: "How does pilot approval work?",
-    a: "Choose any preset or custom package below and submit your organization details with your WhatsApp number. Our team reviews and activates your workspace — no payment screenshot is needed during the pilot.",
+    q: "How does account approval work?",
+    a: "Choose any preset or custom package below and submit your organization details with your WhatsApp number. Our team confirms your package on WhatsApp and activates your workspace once payment is verified.",
   },
   {
     q: "How long can attendees download their certificates?",
@@ -100,7 +97,6 @@ export default async function HomePage() {
     getCurrentUser(),
   ]);
 
-  const showPilotBanner = isPilotBannerEnabled();
   const whatsapp = getSupportWhatsappInfo();
   const isSignedIn = Boolean(user);
 
@@ -263,7 +259,6 @@ export default async function HomePage() {
             pricingConfig={pricingConfig}
             presets={presets}
             isSignedIn={isSignedIn}
-            showPilotBanner={showPilotBanner}
           />
         </section>
 
@@ -312,7 +307,7 @@ export default async function HomePage() {
             Questions or organizing a campus event?
           </h2>
           <p className="mx-auto mt-2 max-w-xl text-sm text-slate-700">
-            Message us directly on WhatsApp for pilot onboarding, custom volume
+            Message us directly on WhatsApp for onboarding, custom volume
             packages, or setup assistance.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

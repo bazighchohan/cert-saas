@@ -43,7 +43,6 @@ export interface ExpiringPurchaseOverviewItem {
   eventsUsed: number;
   eventsTotal: number;
   certsPerEvent: number;
-  isPilot: boolean;
   expiresAt: string;
   daysRemaining: number;
 }
@@ -70,7 +69,6 @@ export interface SignupRequestQueueRow {
   listPricePkr: number;
   discountPkr: number;
   finalPricePkr: number;
-  isPilot: boolean;
   paymentNote: string | null;
   reviewedBy: string | null;
   reviewedAt: string | null;
@@ -363,7 +361,6 @@ export async function getSuperAdminSignupRequestsData(): Promise<{
       listPricePkr: p ? Number(p.list_price_pkr ?? 0) : 0,
       discountPkr: p ? Number(p.discount_pkr ?? 0) : 0,
       finalPricePkr: p ? Number(p.final_price_pkr ?? 0) : 0,
-      isPilot: p ? Boolean(p.is_pilot) : false,
       paymentNote:
         p && typeof p.payment_note === "string" ? p.payment_note : null,
       reviewedBy:
@@ -417,7 +414,7 @@ export async function getPlatformOverviewData(): Promise<PlatformOverviewData> {
     admin
       .from("purchases")
       .select(
-        "id, org_id, kind, events_used, events_total, certs_per_event, final_price_pkr, is_pilot, status, expires_at, reviewed_at, created_at",
+        "id, org_id, kind, events_used, events_total, certs_per_event, final_price_pkr, status, expires_at, reviewed_at, created_at",
       ),
     admin
       .from("certificate_topups")
@@ -459,14 +456,13 @@ export async function getPlatformOverviewData(): Promise<PlatformOverviewData> {
   for (const p of (purchasesRes.data ?? []) as Array<Record<string, unknown>>) {
     const status = String(p.status ?? "pending");
     const orgId = String(p.org_id);
-    const isPilot = Boolean(p.is_pilot);
     const expiresAt = typeof p.expires_at === "string" ? p.expires_at : null;
 
     if (status === "pending") {
       pendingPaymentsCount++;
     }
 
-    if ((status === "active" || status === "expired") && !isPilot) {
+    if (status === "active" || status === "expired") {
       paidOrgSet.add(orgId);
       revenueItems.push({
         amountPkr: Number(p.final_price_pkr ?? 0),
@@ -494,7 +490,6 @@ export async function getPlatformOverviewData(): Promise<PlatformOverviewData> {
           eventsUsed: Number(p.events_used ?? 0),
           eventsTotal: Number(p.events_total ?? 1),
           certsPerEvent: Number(p.certs_per_event ?? 50),
-          isPilot,
           expiresAt,
           daysRemaining: Math.max(1, Math.ceil((expTs - nowMs) / 86_400_000)),
         });
@@ -587,7 +582,7 @@ export async function getSuperAdminOrganizationsData(): Promise<{
       .order("created_at", { ascending: false }),
     admin
       .from("purchases")
-      .select("org_id, kind, is_pilot, status, expires_at")
+      .select("org_id, kind, status, expires_at")
       .order("expires_at", { ascending: true }),
     admin.from("events").select("org_id"),
     admin.from("attendee_certificates").select("org_id"),
@@ -642,13 +637,11 @@ export async function getSuperAdminOrganizationsData(): Promise<{
 
     if (activeUnexp.length > 0) {
       const p0 = activeUnexp[0];
-      planId = p0.is_pilot ? "pilot" : String(p0.kind ?? "custom");
+      planId = String(p0.kind ?? "custom");
       planName =
         activeUnexp.length > 1
           ? `${activeUnexp.length} Active`
-          : p0.is_pilot
-            ? "Pilot"
-            : String(p0.kind ?? "Active").toUpperCase();
+          : String(p0.kind ?? "Active").toUpperCase();
       planExpiresAt =
         typeof p0.expires_at === "string" ? p0.expires_at : null;
     } else if (pendingList.length > 0 || status === "pending") {
@@ -839,9 +832,7 @@ export async function getSuperAdminOrganizationDetailData(
 
   const packageLabel =
     activePurchases.length > 0
-      ? activePurchases[0].isPilot
-        ? "Pilot Package"
-        : `${activePurchases[0].kind.toUpperCase()} Package`
+      ? `${activePurchases[0].kind.toUpperCase()} Package`
       : purchases.some((p) => p.status === "pending") || orgStatus === "pending"
         ? "Pending Approval"
         : orgStatus === "rejected"

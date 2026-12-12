@@ -486,11 +486,6 @@ export default function BillingClient({
                       <span className="text-sm font-bold uppercase text-slate-900">
                         {p.kind} Package
                       </span>
-                      {p.isPilot && (
-                        <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-800">
-                          Pilot
-                        </span>
-                      )}
                     </div>
                     {purchaseStatusBadge(p.effectiveStatus)}
                   </div>
@@ -539,7 +534,6 @@ export default function BillingClient({
           pricingConfig={pricingConfig}
           presets={presets}
           isSignedIn={true}
-          showPilotBanner={false}
           onSelectPlan={(choice) => {
             if (choice.selectionType === "preset") {
               openBuyModal({ mode: "preset", presetId: choice.planId });
@@ -712,11 +706,6 @@ export default function BillingClient({
                       <span className="font-bold uppercase text-slate-900">
                         {p.kind} Package
                       </span>
-                      {p.isPilot && (
-                        <span className="ml-1.5 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800">
-                          PILOT
-                        </span>
-                      )}
                       <p className="text-[11px] text-slate-500">
                         {p.eventsUsed}/{p.eventsTotal} events · {p.certsPerEvent}{" "}
                         certs/event · {p.months}m

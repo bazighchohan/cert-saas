@@ -50,11 +50,10 @@ export default function OrganizationDetailClient({
   const [suspendReason, setSuspendReason] = useState("");
   const [togglingSuspend, setTogglingSuspend] = useState(false);
 
-  // Grant Package Manually / Pilot state
+  // Grant Package Manually (e.g. offline payment)
   const [selectedPresetId, setSelectedPresetId] = useState(
     presets[0]?.id ?? "",
   );
-  const [grantIsPilot, setGrantIsPilot] = useState(true);
   const [grantNote, setGrantNote] = useState("");
   const [grantingPackage, setGrantingPackage] = useState(false);
 
@@ -107,7 +106,6 @@ export default function OrganizationDetailClient({
         eventsTotal: preset.eventsCount,
         certsPerEvent: preset.certsPerEvent,
         months: preset.months as 3 | 6 | 12,
-        isPilot: grantIsPilot,
         note: grantNote,
       });
       if (res.error) {
@@ -115,7 +113,7 @@ export default function OrganizationDetailClient({
         return;
       }
       showToast(
-        `Granted ${grantIsPilot ? "Pilot" : "Manual"} ${preset.name} package to ${org.name}.`,
+        `Granted ${preset.name} package to ${org.name}.`,
         "success",
       );
       setGrantNote("");
@@ -283,16 +281,15 @@ export default function OrganizationDetailClient({
             Package Expiry
           </p>
           <p
-            className={`mt-2 text-base font-bold ${
-              expired ? "text-red-700" : "text-slate-900"
-            }`}
+            className={`mt-2 text-base font-bold ${expired ? "text-red-700" : "text-slate-900"
+              }`}
           >
             {org.planExpiresAt
               ? new Date(org.planExpiresAt).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                })
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })
               : "No active package"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
@@ -337,19 +334,9 @@ export default function OrganizationDetailClient({
             </select>
           </div>
 
-          <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-            <input
-              type="checkbox"
-              checked={grantIsPilot}
-              onChange={(e) => setGrantIsPilot(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-            />
-            <span>Mark as Pilot (PKR 0, excluded from revenue)</span>
-          </label>
-
           <Input
-            label="Audit Note (Optional)"
-            placeholder="e.g. University partnership pilot"
+            label="Payment / Audit Note (Optional)"
+            placeholder="e.g. Offline IBFT payment ref #88412"
             value={grantNote}
             onChange={(e) => setGrantNote(e.target.value)}
           />
@@ -418,11 +405,10 @@ export default function OrganizationDetailClient({
 
         {/* Suspend / Unsuspend */}
         <div
-          className={`space-y-4 rounded-2xl border p-6 shadow-xs ${
-            org.status === "suspended"
-              ? "border-red-300 bg-red-50/40"
-              : "border-slate-200 bg-white"
-          }`}
+          className={`space-y-4 rounded-2xl border p-6 shadow-xs ${org.status === "suspended"
+            ? "border-red-300 bg-red-50/40"
+            : "border-slate-200 bg-white"
+            }`}
         >
           <div>
             <h2 className="text-sm font-bold text-slate-900">
@@ -592,7 +578,6 @@ export default function OrganizationDetailClient({
                     <td className="px-6 py-3 font-semibold">
                       {p.kind.toUpperCase()} ({p.eventsUsed}/{p.eventsTotal} events ·{" "}
                       {p.certsPerEvent} certs · {p.months}m)
-                      {p.isPilot ? " [PILOT]" : ""}
                     </td>
                     <td className="px-6 py-3 font-mono">
                       PKR {p.finalPricePkr.toLocaleString()}

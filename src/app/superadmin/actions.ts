@@ -126,7 +126,7 @@ export async function setOrganizationSuspendedAction(input: {
 }
 
 /**
- * Grants an immediate `active` package (`is_pilot` or manual) to an organization.
+ * Grants an immediate `active` manual package to an organization (e.g. after offline payment).
  * Accessible ONLY to users listed in `public.super_admins`.
  */
 export async function superAdminGrantPackageAction(input: {
@@ -135,7 +135,6 @@ export async function superAdminGrantPackageAction(input: {
   eventsTotal: number;
   certsPerEvent: number;
   months: 3 | 6 | 12;
-  isPilot?: boolean;
   note?: string;
 }): Promise<SuperAdminActionResult> {
   const superAdmin = await getCurrentSuperAdmin();
@@ -184,15 +183,15 @@ export async function superAdminGrantPackageAction(input: {
       pricingConfig,
     );
     listPricePkr = calc.listPricePkr;
-    discountPkr = parsed.data.isPilot ? calc.listPricePkr : calc.discountPkr;
-    finalPricePkr = parsed.data.isPilot ? 0 : calc.finalPricePkr;
+    discountPkr = calc.discountPkr;
+    finalPricePkr = calc.finalPricePkr;
   } catch {
     const fallbackList =
       eventsTotal *
       (pricingConfig.eventFeePkr + pricingConfig.certRatePkr * certsPerEvent);
     listPricePkr = fallbackList;
-    discountPkr = parsed.data.isPilot ? fallbackList : 0;
-    finalPricePkr = parsed.data.isPilot ? 0 : fallbackList;
+    discountPkr = 0;
+    finalPricePkr = fallbackList;
   }
 
   const now = new Date();
@@ -221,8 +220,7 @@ export async function superAdminGrantPackageAction(input: {
         final_price_pkr: finalPricePkr,
         currency: "PKR",
       },
-      is_pilot: parsed.data.isPilot,
-      payment_method: parsed.data.isPilot ? "pilot" : "manual",
+      payment_method: "manual",
       payment_note: parsed.data.note || null,
       status: "active",
       starts_at: now.toISOString(),
@@ -260,7 +258,6 @@ export async function superAdminGrantPackageAction(input: {
       events_total: eventsTotal,
       certs_per_event: certsPerEvent,
       months,
-      is_pilot: parsed.data.isPilot,
       final_price_pkr: finalPricePkr,
       expires_at: created.expires_at,
       note: parsed.data.note || null,
@@ -645,15 +642,13 @@ export async function superAdminReviewPaymentAction(input: {
 
 /**
  * Approves a pending signup request in `/superadmin/requests`:
- * - `mode === "pilot"`: organization 'active', purchase 'active', `is_pilot = true`,
- *   discount = full price (`final_price_pkr = 0`), `starts_at = now`, `expires_at = now + months`.
- * - `mode === "paid"`: same with `is_pilot = false` and optional private `payment_note`.
+ * sets organization `'active'`, purchase `'active'`, `starts_at = now`,
+ * `expires_at = now + months`, with optional private `payment_note`.
  * Idempotent, writes to `audit_log`, and gated strictly by `public.super_admins`.
  */
 export async function superAdminApproveSignupRequestAction(input: {
   orgId: string;
   purchaseId: string;
-  mode: "pilot" | "paid";
   paymentNote?: string;
 }): Promise<SuperAdminActionResult> {
   const superAdmin = await getCurrentSuperAdmin();
@@ -683,16 +678,14 @@ export async function superAdminApproveSignupRequestAction(input: {
     return { error: "Organization signup purchase request not found." };
   }
 
-  const isPilot = parsed.data.mode === "pilot";
   const { data: rpcRows, error: rpcErr } = await admin.rpc(
     "activate_purchase_and_organization",
     {
       p_purchase_id: parsed.data.purchaseId,
-      p_is_pilot: isPilot,
       p_payment_note: parsed.data.paymentNote || null,
       p_actor_user_id: superAdmin.id,
       p_actor_label: superAdmin.email,
-      p_payment_method: isPilot ? "pilot" : "manual",
+      p_payment_method: "manual",
     },
   );
 
@@ -725,7 +718,6 @@ export async function superAdminApproveSignupRequestAction(input: {
         contactName:
           typeof orgRel?.contact_name === "string" ? orgRel.contact_name : "",
         orgName: String(orgRel?.name ?? ""),
-        isPilot,
         planSummary: `${orgAndPur.events_total} event(s) × ${orgAndPur.certs_per_event} certs · ${orgAndPur.months} months`,
         expiresAt: actRow?.expires_at ?? null,
       });

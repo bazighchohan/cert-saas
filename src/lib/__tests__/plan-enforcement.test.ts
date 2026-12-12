@@ -24,7 +24,6 @@ function makePurchase(
     certsPerEvent: overrides.certsPerEvent ?? 100,
     months: overrides.months ?? 3,
     status: overrides.status ?? "active",
-    isPilot: overrides.isPilot ?? false,
     startsAt: overrides.startsAt ?? "2026-11-01T00:00:00Z",
     expiresAt: overrides.expiresAt ?? "2027-02-01T00:00:00Z",
     createdAt: overrides.createdAt ?? "2026-11-01T00:00:00Z",

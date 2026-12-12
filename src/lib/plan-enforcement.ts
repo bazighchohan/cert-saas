@@ -61,7 +61,6 @@ export function mapPurchaseSummaryRow(
     certsPerEvent: Math.max(1, Number(row.certs_per_event ?? 50)),
     months: Number(row.months ?? 3),
     status,
-    isPilot: Boolean(row.is_pilot),
     startsAt: typeof row.starts_at === "string" ? row.starts_at : null,
     expiresAt: typeof row.expires_at === "string" ? row.expires_at : null,
     createdAt: String(row.created_at ?? new Date().toISOString()),

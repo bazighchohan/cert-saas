@@ -510,7 +510,6 @@ export const SuperAdminGrantPackageSchema = z.object({
   eventsTotal: z.coerce.number().int().min(1).max(100),
   certsPerEvent: z.coerce.number().int().min(25).max(5000),
   months: z.union([z.literal(3), z.literal(6), z.literal(12)]),
-  isPilot: z.boolean().default(false),
   note: z.string().trim().max(500).optional(),
 });
 
@@ -556,7 +555,6 @@ export const CertificateTopupNoProofFieldsSchema = z.object({
 export const SuperAdminApproveSignupRequestSchema = z.object({
   orgId: UuidSchema,
   purchaseId: UuidSchema,
-  mode: z.enum(["pilot", "paid"]),
   paymentNote: z.string().trim().max(500).optional(),
 });
 

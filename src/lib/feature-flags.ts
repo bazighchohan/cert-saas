@@ -2,7 +2,6 @@ export interface PlatformFeatureFlags {
   requirePaymentProof: boolean;
   emailsEnabled: boolean;
   paymentGatewayEnabled: boolean;
-  pilotBannerEnabled: boolean;
   analyticsEnabled: boolean;
 }
 
@@ -48,15 +47,6 @@ export function areEmailsEnabled(env: EnvLike = process.env): boolean {
  */
 export function isPaymentGatewayEnabled(env: EnvLike = process.env): boolean {
   return parseBooleanFlag(env.PAYMENT_GATEWAY_ENABLED, false);
-}
-
-/**
- * PILOT_BANNER_ENABLED (default: true during pilot)
- * Controls the pricing banner: "Pilot: approved by our team, no payment needed yet"
- */
-export function isPilotBannerEnabled(env: EnvLike = process.env): boolean {
-  const raw = env.PILOT_BANNER_ENABLED ?? env.NEXT_PUBLIC_PILOT_BANNER_ENABLED;
-  return parseBooleanFlag(raw, true);
 }
 
 /**
@@ -109,7 +99,6 @@ export function getFeatureFlags(env: EnvLike = process.env): PlatformFeatureFlag
     requirePaymentProof: isPaymentProofRequired(env),
     emailsEnabled: areEmailsEnabled(env),
     paymentGatewayEnabled: isPaymentGatewayEnabled(env),
-    pilotBannerEnabled: isPilotBannerEnabled(env),
     analyticsEnabled: isAnalyticsEnabled(env),
   };
 }

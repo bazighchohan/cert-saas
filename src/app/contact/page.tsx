@@ -6,7 +6,7 @@ import { getSupportWhatsappInfo } from "@/lib/feature-flags";
 export const metadata: Metadata = {
   title: "Contact Us",
   description:
-    "Reach the CertSaaS team on WhatsApp or email for pilot onboarding, custom event packages, or data requests.",
+    "Reach the CertSaaS team on WhatsApp or email for onboarding, custom event packages, or data requests.",
   alternates: {
     canonical: "/contact",
   },
@@ -25,7 +25,7 @@ export default function ContactPage() {
             Contact Our Team
           </h1>
           <p className="mt-3 text-base text-slate-700">
-            Whether you&apos;re onboarding a university society for the pilot,
+            Whether you&apos;re onboarding a university society,
             planning a multi-track conference, or requesting data assistance,
             we&apos;re quick on WhatsApp.
           </p>
@@ -41,7 +41,7 @@ export default function ContactPage() {
                 WhatsApp Support
               </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
-                Message us directly for pilot approvals, package recommendations,
+                Message us directly for account approvals, package recommendations,
                 or live event troubleshooting.
               </p>
               <p className="mt-3 font-mono text-sm font-bold text-slate-900">

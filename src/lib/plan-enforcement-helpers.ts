@@ -41,7 +41,6 @@ export interface PurchaseSummarySnapshot {
   certsPerEvent: number;
   months: number;
   status: PurchaseStatus;
-  isPilot: boolean;
   startsAt: string | null;
   expiresAt: string | null;
   createdAt: string;

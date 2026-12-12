@@ -8,7 +8,7 @@ import type {
 
 /**
  * ManualProvider (active default while PAYMENT_GATEWAY_ENABLED=false):
- * - Keeps checkout inside the approval-gated manual/pilot flow (`/pending` or
+ * - Keeps checkout inside the approval-gated manual flow (`/pending` or
  *   `/dashboard/billing`) without redirecting to any external gateway.
  * - Rejects external webhook calls since manual approvals go through `/superadmin/requests`.
  */

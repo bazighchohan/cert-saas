@@ -108,7 +108,7 @@ export default function PaymentSettingsClient({
               REQUIRE_PAYMENT_PROOF
             </span>
             <p className="mt-1 font-semibold text-indigo-700">
-              {featureFlags.requirePaymentProof ? "ENABLED" : "OFF (Pilot mode)"}
+              {featureFlags.requirePaymentProof ? "ENABLED" : "OFF (Manual approval)"}
             </p>
             <p className="mt-1 text-[11px] text-slate-500">
               Requires screenshot + TID + displays the bank/wallet accounts below.

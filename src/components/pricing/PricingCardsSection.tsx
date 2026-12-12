@@ -16,7 +16,6 @@ export interface PricingCardsSectionProps {
   pricingConfig: PricingConfig;
   presets: PricedPlanPreset[];
   isSignedIn: boolean;
-  showPilotBanner?: boolean;
   headingLevel?: "h1" | "h2";
   onSelectPlan?: (choice: SelectedPlanChoice) => void;
 }
@@ -25,7 +24,6 @@ export default function PricingCardsSection({
   pricingConfig,
   presets,
   isSignedIn,
-  showPilotBanner = true,
   headingLevel = "h2",
   onSelectPlan,
 }: PricingCardsSectionProps) {
@@ -187,19 +185,6 @@ export default function PricingCardsSection({
           capacity. Every price updates live from our platform pricing engine.
         </p>
       </div>
-
-      {/* Pilot Mode Banner (controlled by PILOT_BANNER_ENABLED flag) */}
-      {showPilotBanner && (
-        <div
-          role="note"
-          className="mx-auto flex max-w-3xl items-center justify-center gap-2.5 rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-3.5 text-center text-sm font-semibold text-emerald-950 shadow-2xs"
-        >
-          <span aria-hidden="true" className="text-base">
-            ✨
-          </span>
-          <span>Pilot: approved by our team, no payment needed yet</span>
-        </div>
-      )}
 
       {/* 4 Pricing Cards Grid */}
       <div className="grid gap-6 lg:grid-cols-4">

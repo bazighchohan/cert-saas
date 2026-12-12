@@ -311,7 +311,6 @@ export async function POST(req: NextRequest) {
       discount_pkr: priceBreakdown.discountPkr,
       final_price_pkr: priceBreakdown.finalPricePkr,
       price_snapshot: priceSnapshot,
-      is_pilot: false,
       payment_method: paymentMethod,
       transaction_reference: transactionReference,
       screenshot_path: objectPath,

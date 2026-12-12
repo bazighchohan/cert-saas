@@ -252,7 +252,7 @@ begin
 
   v_blocked := false;
   begin
-    perform * from public.activate_purchase_and_organization(v_pur_a, true, null, null, 'attacker', 'pilot');
+    perform * from public.activate_purchase_and_organization(v_pur_a, null, null, 'attacker', 'manual');
   exception when others then v_blocked := true;
   end;
   if not v_blocked then raise exception 'LEAK: authenticated called activate_purchase_and_organization RPC'; end if;

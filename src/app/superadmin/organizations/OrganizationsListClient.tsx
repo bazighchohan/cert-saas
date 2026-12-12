@@ -123,7 +123,6 @@ export default function OrganizationsListClient({
             <option value="multi">Multi</option>
             <option value="pro">Pro</option>
             <option value="custom">Custom</option>
-            <option value="pilot">Pilot</option>
             <option value="pending">Pending</option>
             <option value="expired">Expired</option>
             <option value="none">No Package</option>
@@ -134,11 +133,11 @@ export default function OrganizationsListClient({
             onChange={(e) =>
               setStatusFilter(
                 e.target.value as
-                  | "all"
-                  | "pending"
-                  | "active"
-                  | "rejected"
-                  | "suspended",
+                | "all"
+                | "pending"
+                | "active"
+                | "rejected"
+                | "suspended",
               )
             }
             aria-label="Filter by status"

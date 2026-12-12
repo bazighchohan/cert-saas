@@ -23,7 +23,7 @@ import {
   type WebhookRpcResultRow,
 } from "../payments";
 import { attachPricesToPresets, DEFAULT_PRICING_CONFIG } from "../pricing";
-import { executePilotSignup } from "../signup-flow";
+import { executeOrganizationSignup } from "../signup-flow";
 
 const PRESETS = attachPricesToPresets(
   [
@@ -68,7 +68,6 @@ describe("Feature flags & default provider selection", () => {
       requirePaymentProof: false,
       emailsEnabled: false,
       paymentGatewayEnabled: false,
-      pilotBannerEnabled: true,
       analyticsEnabled: false,
     });
     assert.equal(isPaymentProofRequired({}), false);
@@ -117,7 +116,6 @@ describe("Feature flags & default provider selection", () => {
         toEmail: "ayesha@fast.edu.pk",
         contactName: "Ayesha",
         orgName: "ACM FAST",
-        isPilot: true,
         planSummary: "3 events × 100 certs",
         expiresAt: "2027-02-27T00:00:00Z",
       },
@@ -325,7 +323,7 @@ describe("Access gate across proxy, dashboard routes, server actions, and API ro
   });
 });
 
-describe("Idempotent pilot signup (double-click & server price recomputation)", () => {
+describe("Idempotent organization signup (double-click & server price recomputation)", () => {
   it("creates strictly ONE user, ONE pending organization, and ONE pending purchase on concurrent double-click and sequential retry", async () => {
     const authUsers = new Map<string, { id: string; password: string }>();
     const orgs = new Map<string, { id: string; userId: string; status: string }>();
@@ -356,7 +354,7 @@ describe("Idempotent pilot signup (double-click & server price recomputation)", 
             error: "User already registered",
           };
         }
-        const id = "u-pilot-0001";
+        const id = "u-org-0001";
         authUsers.set(email, { id, password });
         return { ok: true as const, userId: id };
       },
@@ -398,8 +396,8 @@ describe("Idempotent pilot signup (double-click & server price recomputation)", 
             };
           }
         }
-        const orgId = "org-pilot-0001";
-        const purchaseId = "pur-pilot-0001";
+        const orgId = "org-signup-0001";
+        const purchaseId = "pur-signup-0001";
         orgs.set(orgId, { id: orgId, userId: params.userId, status: "pending" });
         purchases.set(purchaseId, {
           id: purchaseId,
@@ -429,8 +427,8 @@ describe("Idempotent pilot signup (double-click & server price recomputation)", 
 
     // 1. Concurrent double-click: two parallel calls with identical email
     const [click1, click2] = await Promise.all([
-      executePilotSignup(payload, makeDeps()),
-      executePilotSignup(payload, makeDeps()),
+      executeOrganizationSignup(payload, makeDeps()),
+      executeOrganizationSignup(payload, makeDeps()),
     ]);
 
     assert.equal(click1.success, true);
@@ -444,12 +442,12 @@ describe("Idempotent pilot signup (double-click & server price recomputation)", 
     assert.equal(createUserCalls, 1);
 
     // Server recomputed Multi 3x100 = list 3000, final 2400
-    const storedPurchase = purchases.get("pur-pilot-0001")!;
+    const storedPurchase = purchases.get("pur-signup-0001")!;
     assert.equal(storedPurchase.listPricePkr, 3000);
     assert.equal(storedPurchase.finalPricePkr, 2400);
 
     // 2. Sequential retry after inflight lock clears -> recovers idempotently without duplicates
-    const retryClick = await executePilotSignup(payload, makeDeps());
+    const retryClick = await executeOrganizationSignup(payload, makeDeps());
     assert.equal(retryClick.success, true);
     assert.equal(retryClick.alreadyExisted, true);
     assert.equal(retryClick.redirectTo, "/pending");
@@ -458,7 +456,7 @@ describe("Idempotent pilot signup (double-click & server price recomputation)", 
     assert.equal(rpcCalls, 2);
 
     // 3. Different person attempting to register with an already-taken email + wrong password fails cleanly
-    const hijacker = await executePilotSignup(
+    const hijacker = await executeOrganizationSignup(
       { ...payload, password: "WrongPassword999!" },
       makeDeps(),
     );

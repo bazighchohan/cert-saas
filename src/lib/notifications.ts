@@ -139,7 +139,7 @@ export async function notifySuperAdminNewSignupRequest(
         <li><strong>Plan:</strong> ${escapeHtml(input.planSummary)}</li>
         <li><strong>List Price:</strong> PKR ${input.listPricePkr.toLocaleString()} (Total: PKR ${input.finalPricePkr.toLocaleString()})</li>
       </ul>
-      <p>Open <code>/superadmin/requests</code> to approve as pilot, approve as paid, or reject.</p>
+      <p>Open <code>/superadmin/requests</code> to approve or reject this request.</p>
     </div>
   `;
 
@@ -151,7 +151,6 @@ export async function notifyCustomerOrganizationApproved(
     toEmail: string;
     contactName: string;
     orgName: string;
-    isPilot: boolean;
     planSummary: string;
     expiresAt: string | null;
     dashboardUrl?: string;
@@ -163,7 +162,7 @@ export async function notifyCustomerOrganizationApproved(
   const text = [
     `Hi ${input.contactName || "there"},`,
     ``,
-    `Your organization "${input.orgName}" has been approved (${input.isPilot ? "Pilot Package" : "Active Package"}).`,
+    `Your organization "${input.orgName}" has been approved and is now active.`,
     `Package: ${input.planSummary}`,
     input.expiresAt ? `Valid until: ${new Date(input.expiresAt).toUTCString()}` : "",
     ``,
@@ -176,7 +175,7 @@ export async function notifyCustomerOrganizationApproved(
     <div style="font-family:system-ui,sans-serif;line-height:1.5;color:#0f172a">
       <h2>Your Organization Is Approved</h2>
       <p>Hi ${escapeHtml(input.contactName || "there")},</p>
-      <p><strong>${escapeHtml(input.orgName)}</strong> is now active (${input.isPilot ? "Pilot Package" : "Paid Package"}).</p>
+      <p><strong>${escapeHtml(input.orgName)}</strong> is now active.</p>
       <p><strong>Package:</strong> ${escapeHtml(input.planSummary)}</p>
       <p><a href="${escapeHtml(dashUrl)}">Open your Organization Dashboard</a></p>
     </div>

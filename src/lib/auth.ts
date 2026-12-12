@@ -210,7 +210,7 @@ export async function findExistingOrgForUser(
 
   const { data: purchaseRows } = await admin
     .from("purchases")
-    .select("id, kind, is_pilot, status, expires_at")
+    .select("id, kind, status, expires_at")
     .eq("org_id", orgId)
     .order("expires_at", { ascending: true });
 
@@ -266,9 +266,7 @@ export async function findExistingOrgForUser(
       packageLabel = `${activeUnexpired.length} Packages`;
     } else {
       const p0 = activeUnexpired[0];
-      packageLabel = p0.is_pilot
-        ? "Pilot"
-        : String(p0.kind ?? "Active").toUpperCase();
+      packageLabel = String(p0.kind ?? "Active").toUpperCase();
     }
   } else if (hasPendingPurchase) {
     packageLabel = "Pending Approval";

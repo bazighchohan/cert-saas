@@ -14,7 +14,6 @@ import { validateEventSlug } from "../event-validation";
 import {
   getCookieFreeAnalyticsConfig,
   isAnalyticsEnabled,
-  isPilotBannerEnabled,
 } from "../feature-flags";
 import {
   buildSignupHrefForPlan,
@@ -201,7 +200,7 @@ describe("Sample event demo, public pages, help guides, SEO routes, and flags", 
     assert.equal(findSampleCertificateByVerifyCode("UNKNOWN999"), null);
   });
 
-  it("includes all 7 required organizer step-by-step guides, pilot banner flag, cookie-free analytics flag, sitemap, and robots", () => {
+  it("includes all 7 required organizer step-by-step guides, cookie-free analytics flag, sitemap, and robots", () => {
     assert.deepEqual(
       HELP_GUIDES.map((g) => g.id),
       [
@@ -214,9 +213,6 @@ describe("Sample event demo, public pages, help guides, SEO routes, and flags", 
         "check-downloads",
       ],
     );
-
-    assert.equal(isPilotBannerEnabled({}), true);
-    assert.equal(isPilotBannerEnabled({ PILOT_BANNER_ENABLED: "false" }), false);
 
     assert.equal(isAnalyticsEnabled({}), false);
     assert.deepEqual(getCookieFreeAnalyticsConfig({}), {
@@ -262,10 +258,6 @@ describe("Sample event demo, public pages, help guides, SEO routes, and flags", 
     assert.match(
       pricingCardSrc,
       /Certificates stay downloadable for 12 months after release\./,
-    );
-    assert.match(
-      pricingCardSrc,
-      /Pilot: approved by our team, no payment needed yet/,
     );
 
     const privacySrc = fs.readFileSync(

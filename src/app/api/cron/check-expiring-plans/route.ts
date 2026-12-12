@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
   const { data: expiringRows, error: listErr } = await admin
     .from("purchases")
     .select(
-      "id, org_id, kind, events_used, events_total, certs_per_event, expires_at, is_pilot, organizations!inner(name, slug, status)",
+      "id, org_id, kind, events_used, events_total, certs_per_event, expires_at, organizations!inner(name, slug, status)",
     )
     .eq("status", "active")
     .gt("expires_at", nowIso)
@@ -117,7 +117,6 @@ export async function GET(req: NextRequest) {
         eventsUsed: Number(r.events_used ?? 0),
         eventsTotal: Number(r.events_total ?? 1),
         certsPerEvent: Number(r.certs_per_event ?? 50),
-        isPilot: Boolean(r.is_pilot),
         expiresAt,
         daysRemaining,
       };

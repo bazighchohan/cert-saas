@@ -38,25 +38,14 @@ npm install
 cp .env.example .env.local      # Windows PowerShell: Copy-Item .env.example .env.local
 # fill in values from YOUR new Supabase project (see "Infrastructure setup")
 
-# 3. Database: open Supabase → SQL Editor → paste and run in order:
-#    supabase/migrations/001_core.sql
-#    supabase/migrations/002_rls.sql
-#    supabase/migrations/003_auth_signup.sql
-#    supabase/migrations/004_storage_templates.sql
-#    supabase/migrations/005_name_placement_pts.sql
-#    supabase/migrations/006_event_qr_settings.sql
-#    supabase/migrations/007_event_identifier_settings.sql
-#    supabase/migrations/008_bulk_import_attendees.sql
-#    supabase/migrations/009_atomic_certificate_download.sql
-#    supabase/migrations/010_attendee_issue_note.sql
-#    supabase/migrations/011_billing_and_plan_enforcement.sql
-#    supabase/migrations/012_super_admins.sql
-#    (NOT the legacy schema.sql — the old single-event code is ported in the next phases)
+# 3. Database: open Supabase → SQL Editor → paste and run all numbered files
+#    in supabase/migrations/ (001 through 015) in numeric order.
 
 # 4. Run
 npm run dev                     # http://localhost:3000, dashboard at /dashboard (login at /login, signup at /signup)
-npm test                        # run unit tests (certificate generator, auto-shrink, diacritics, QR, caching)
+npm test                        # run unit tests
 npm run build                   # production build check
+npm run check:secrets           # verify no server secrets leaked into .next/static
 npm run lint
 ```
 
@@ -89,7 +78,8 @@ supabase/migrations numbered SQL migrations — run in order in the Supabase SQL
 - [x] **6. Admin tracking** — Downloads tab with KPI summary cards, Recharts daily downloads chart, filterable downloaded / not-downloaded / per-type table, CSV & Excel (`.xlsx`) exports, pending-email copy, per-attendee `download_log` history, and Issues / name-correction notes (`010_attendee_issue_note.sql`)
 - [x] **6b. Billing & plan enforcement** — central `assertWithinPlan(orgId, resource)` guard, read-only mode on plan expiration while public downloads remain live, `/dashboard/billing` with usage meters, plan comparison & manual Bank/JazzCash/Easypaisa `payment_requests` + screenshot upload, atomic approval upgrade trigger/RPC, and daily Vercel Cron (`/api/cron/check-expiring-plans`, `011_billing_and_plan_enforcement.sql`)
 - [x] **6c. Platform `/superadmin` console** — gated exclusively by `public.super_admins` table (`012_super_admins.sql`, never via env password; no impersonation), platform overview with monthly revenue chart, searchable organizations list & detail, manual plan & expiry controls, payment screenshot review queue, and instant org suspension blocking both admin sessions and public `/e/[slug]` pages with full `audit_log` coverage
-- [x] **6d. Security hardening** — retired unscoped legacy routes (`410 Gone`), `zod` validation & max body limits on every route, Upstash Redis / Vercel KV distributed rate limiting (`login`, `signup`, `forgot/reset-password`, `/verify/[code]`, public lookup/preview/download), CSRF origin checks, `CSP`/`HSTS`/`X-Frame-Options`/`Referrer-Policy` headers in `next.config.ts`, safe error sanitization, client bundle secret verification, and `supabase/tests/cross_org_every_resource.sql`
+- [x] **6d. Security hardening** — removed unscoped legacy routes, `zod` validation & max body limits on every route, Upstash Redis / Vercel KV distributed rate limiting (`login`, `signup`, `forgot/reset-password`, `/verify/[code]`, public lookup/preview/download), CSRF origin checks, `CSP`/`HSTS`/`X-Frame-Options`/`Referrer-Policy` headers in `next.config.ts`, dedicated `COOKIE_SIGNING_SECRET` (fail-closed), safe error sanitization, client bundle secret verification (`npm run check:secrets`), and `supabase/tests/cross_org_every_resource.sql`
+- [x] **6e. Pricing engine, approval-gated signup & marketing site** — live `pricing_config` + `computePrice()`, preset/custom packages and certificate top-ups, `/signup` → `/pending` approval gate (with `/superadmin/requests` Approve / Reject and offline package grant), disabled-by-default Safepay gateway layer, public marketing & legal pages (`/`, `/pricing`, `/help`, `/contact`, `/privacy`, `/terms`, `/e/sample-event`), and self-service event/organization data deletion
 - [ ] **7. Deploy** — new Vercel project, production env vars
 
 ### Legacy TODO (single-event leftovers, kept working until replaced)
@@ -128,8 +118,8 @@ Use a **brand-new** Supabase project and a **brand-new** Vercel project. Never r
 | `NEXT_PUBLIC_SUPABASE_URL` | Project URL | yes |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon / publishable key | yes |
 | `NEXT_PUBLIC_APP_URL` | `https://<project>.vercel.app` | yes |
-| `SESSION_SECRET` | new random 64-hex string | no |
-| `ADMIN_PASSWORD` | new strong password (legacy) | no |
-| `SEMINAR_TITLE`, `SEMINAR_SUBTITLE` | optional (legacy) | no |
+| `COOKIE_SIGNING_SECRET` | new random 64-hex string | **no — server only** |
+| `CRON_SECRET` | random secret for Vercel Cron | **no — server only** |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Vercel KV (or `UPSTASH_REDIS_REST_*`) | **no — server only** |
 
 7. Deploy. Locally, put the same values in `.env.local` with `NEXT_PUBLIC_APP_URL=http://localhost:3000`.

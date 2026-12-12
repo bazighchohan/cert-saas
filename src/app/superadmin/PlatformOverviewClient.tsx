@@ -220,8 +220,7 @@ export default function PlatformOverviewClient({
                       </Link>
                     </td>
                     <td className="px-6 py-3 uppercase font-semibold">
-                      {item.kind} {item.isPilot ? "(Pilot)" : ""} ·{" "}
-                      {item.certsPerEvent} certs/ev
+                      {item.kind} · {item.certsPerEvent} certs/ev
                     </td>
                     <td className="px-6 py-3 font-mono">
                       {item.eventsUsed} / {item.eventsTotal} events

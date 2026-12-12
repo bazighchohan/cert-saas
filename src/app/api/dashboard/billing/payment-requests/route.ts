@@ -156,7 +156,6 @@ export async function POST(req: NextRequest) {
       list_price_pkr: pricing.listPricePkr,
       discount_pkr: pricing.discountPkr,
       final_price_pkr: pricing.finalPricePkr,
-      is_pilot: false,
       payment_method: paymentMethod,
       transaction_reference: transactionReference,
       screenshot_path: objectPath,
