@@ -190,17 +190,25 @@ export function evaluateProxyAccessGate(input: {
     }
   }
 
-  // Scanners cannot open the /dashboard workspace or call /api/dashboard/*
+  // Scanners can ONLY open /dashboard/events/[eventId]/scan and call POST /api/dashboard/events/[eventId]/scan
+  // They cannot open any other /dashboard page or call any list/export API route
+  const isEventScanPage = /^\/dashboard\/events\/[0-9a-f-]{36}\/scan$/i.test(
+    pathname,
+  );
+  const isEventScanApi = /^\/api\/dashboard\/events\/[0-9a-f-]{36}\/scan$/i.test(
+    pathname,
+  );
+
   if (memberRole === "scanner" && !isSuperAdmin) {
-    if (isDashboardApi) {
+    if (isDashboardApi && !isEventScanApi) {
       return {
         action: "json_error",
         httpStatus: 403,
         code: "FORBIDDEN_ROLE",
-        error: "Scanner accounts cannot access dashboard endpoints.",
+        error: "Scanner accounts cannot access dashboard list or export endpoints.",
       };
     }
-    if (isDashboardPage) {
+    if (isDashboardPage && !isEventScanPage) {
       return { action: "redirect", destination: "/scan" };
     }
   }

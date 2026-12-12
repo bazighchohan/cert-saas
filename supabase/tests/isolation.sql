@@ -281,6 +281,8 @@ select pg_temp.eq  ('scanner: sees 0 attendees (cannot list attendees)', $$selec
 select pg_temp.eq  ('scanner: sees 0 attendee_certificates', $$select count(*) from public.attendee_certificates$$, '0');
 select pg_temp.eq  ('scanner: sees 0 download_log rows', $$select count(*) from public.download_log$$, '0');
 select pg_temp.deny('scanner: cannot update own org event', $$update public.events set title = 'Scanner Hack' where id = 'a2222222-0000-4000-8000-000000000000'$$);
+select pg_temp.deny('scanner: cannot insert directly into scan_log', $$insert into public.scan_log (org_id, event_id, mode, result, scanned_by) values ('a1111111-0000-4000-8000-000000000000', 'a2222222-0000-4000-8000-000000000000', 'verify', 'valid', 'a0000000-0000-4000-8000-000000000006')$$);
+select pg_temp.eq  ('scanner: sees 0 org B scan_log rows', $$select count(*) from public.scan_log where org_id = 'b1111111-0000-4000-8000-000000000000'$$, '0');
 
 -- Disabled member: loses all read and write access immediately
 select pg_temp.login('a0000000-0000-4000-8000-000000000007');

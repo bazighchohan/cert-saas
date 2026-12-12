@@ -59,8 +59,10 @@ export default async function DashboardLayout({
     redirect("/staff/change-password");
   }
 
+  // Scanners are gated by proxy.ts to /dashboard/events/[eventId]/scan only;
+  // render without the admin sidebar so scanner UI stays focused and minimal.
   if (!canOpenDashboard(org) && !isSuperAdmin) {
-    redirect("/scan");
+    return <div className="min-h-dvh bg-slate-50">{children}</div>;
   }
 
   return (

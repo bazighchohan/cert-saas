@@ -102,10 +102,10 @@ export default async function ScannerWorkspacePage() {
                     </p>
                   </div>
                   <Link
-                    href={`/e/${String(ev.slug)}`}
-                    className="rounded-lg bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"
+                    href={`/dashboard/events/${String(ev.id)}/scan`}
+                    className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
                   >
-                    Open Public Portal →
+                    Open Scanner →
                   </Link>
                 </li>
               ))}

@@ -295,6 +295,11 @@ begin
       if v_leak_events <> 0 or v_leak_att <> 0 then
         raise exception 'LEAK: Org B % read Org A resources (events=%, attendees=%)', v_role_name, v_leak_events, v_leak_att;
       end if;
+
+      select count(*)::int into v_leak_events from public.scan_log where org_id = v_org_a;
+      if v_leak_events <> 0 then
+        raise exception 'LEAK: Org B % read Org A scan_log rows', v_role_name;
+      end if;
       reset role;
     end;
   end loop;
