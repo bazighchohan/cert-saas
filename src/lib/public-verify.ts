@@ -1,5 +1,11 @@
 import "server-only";
 
+import {
+  normalizeDocumentType,
+  sanitizeDocumentLabelOverrides,
+  type DocumentLabelOverrides,
+  type DocumentType,
+} from "@/lib/document-labels";
 import { findSampleCertificateByVerifyCode } from "@/lib/sample-event";
 import { VerifyCodeSchema } from "@/lib/schemas";
 import { getSupabaseAdmin } from "@/lib/supabase";
@@ -16,6 +22,8 @@ export interface VerifiedCertificateSummary {
   issuedAt: string;
   revokedAt?: string | null;
   revokedReason?: string | null;
+  documentType?: DocumentType;
+  documentLabels?: DocumentLabelOverrides;
 }
 
 export type VerifyLookupResult =
@@ -47,7 +55,7 @@ export async function lookupCertificateByVerifyCode(
   const { data, error } = await admin
     .from("attendee_certificates")
     .select(
-      "verify_code, serial_number, revoked_at, revoked_reason, created_at, attendees!inner(full_name), certificate_types!inner(label), events!inner(title, slug, event_date, released, organizations!inner(name, status))",
+      "verify_code, serial_number, revoked_at, revoked_reason, created_at, attendees!inner(full_name), certificate_types!inner(label), events!inner(title, slug, event_date, released, document_type, document_labels, organizations!inner(name, status))",
     )
     .eq("verify_code", code)
     .maybeSingle();
@@ -104,6 +112,8 @@ export async function lookupCertificateByVerifyCode(
     issuedAt: String(row.created_at ?? ""),
     revokedAt,
     revokedReason,
+    documentType: normalizeDocumentType(ev.document_type),
+    documentLabels: sanitizeDocumentLabelOverrides(ev.document_labels),
   };
 
   if (revokedAt) {

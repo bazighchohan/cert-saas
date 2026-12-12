@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 import { generateCertificate } from "@/lib/certificates";
+import { getDocumentLabels } from "@/lib/document-labels";
 import { fetchTemplateBytesFromStorage } from "@/lib/certificates/storage";
 import {
   buildSafeCertificateFilename,
@@ -196,9 +197,11 @@ export async function POST(
     .eq("attendee_id", payload.attendeeId)
     .maybeSingle();
 
+  const docLabels = getDocumentLabels(event.documentType, event.documentLabels);
+
   if (fetchErr || !certRecord) {
     return NextResponse.json(
-      { error: "Certificate not found.", code: "NOT_FOUND" },
+      { error: `${docLabels.singular} not found.`, code: "NOT_FOUND" },
       { status: 404, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -206,8 +209,7 @@ export async function POST(
   if (certRecord.revoked_at) {
     return NextResponse.json(
       {
-        error:
-          "This certificate has been revoked by the organizer and cannot be downloaded.",
+        error: docLabels.portalRevokedError,
         code: "CERTIFICATE_REVOKED",
       },
       { status: 403, headers: { "Cache-Control": "no-store" } },
@@ -284,7 +286,7 @@ export async function POST(
       if (claimRow?.reason === "not_released") {
         return NextResponse.json(
           {
-            error: "Certificates for this event are not available yet.",
+            error: docLabels.portalNotAvailableTitle,
             code: "NOT_RELEASED",
           },
           { status: 403, headers: { "Cache-Control": "no-store" } },
@@ -303,8 +305,7 @@ export async function POST(
 
       return NextResponse.json(
         {
-          error:
-            "Download limit reached for this certificate. Please contact the organizer if you need another copy.",
+          error: `Download limit reached for this ${docLabels.singularLower}. Please contact the organizer if you need another copy.`,
           code: "DOWNLOAD_LIMIT_REACHED",
           downloadLimit: event.downloadLimit,
           contactEmail: event.contactEmail,
@@ -327,8 +328,7 @@ export async function POST(
     ) {
       return NextResponse.json(
         {
-          error:
-            "Download limit reached for this certificate. Please contact the organizer if you need another copy.",
+          error: `Download limit reached for this ${docLabels.singularLower}. Please contact the organizer if you need another copy.`,
           code: "DOWNLOAD_LIMIT_REACHED",
           downloadLimit: event.downloadLimit,
           contactEmail: event.contactEmail,
@@ -410,12 +410,14 @@ export async function POST(
         qrXPt: ctRel.qr_x != null ? Number(ctRel.qr_x) : null,
         qrYPt: ctRel.qr_y != null ? Number(ctRel.qr_y) : null,
         verifyBaseUrl: appUrl,
+        documentType: event.documentType,
+        documentLabels: event.documentLabels,
       },
     });
 
     const filename = buildSafeCertificateFilename(
       event.slug,
-      String(ctRel.key ?? "certificate"),
+      String(ctRel.key ?? docLabels.portalFilenamePrefix),
       String(attRel.identifier ?? "attendee"),
     );
 
@@ -433,7 +435,7 @@ export async function POST(
     console.error("[public:download] PDF generation failed:", err);
     return NextResponse.json(
       {
-        error: "Failed to generate your certificate PDF. Please try again.",
+        error: docLabels.portalDownloadError,
         code: "SERVER_ERROR",
       },
       { status: 500, headers: { "Cache-Control": "no-store" } },

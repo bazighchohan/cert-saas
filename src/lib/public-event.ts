@@ -3,6 +3,12 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import type { QrPosition } from "@/lib/certificates";
 import {
+  normalizeDocumentType,
+  sanitizeDocumentLabelOverrides,
+  type DocumentLabelOverrides,
+  type DocumentType,
+} from "@/lib/document-labels";
+import {
   buildSafeCertificateFilename,
   escapeIlikeExact,
   GENERIC_LOOKUP_ERROR,
@@ -44,6 +50,8 @@ export interface PublicEventInfo {
   showQr: boolean;
   qrPosition: QrPosition;
   qrSizePt: number;
+  documentType: DocumentType;
+  documentLabels: DocumentLabelOverrides;
 }
 
 function getSigningSecret(): string {
@@ -78,7 +86,13 @@ export function verifyPublicLookupToken(
 
 export type PublicEventPageState =
   | { state: "not_found" }
-  | { state: "unavailable"; title: string; orgName: string }
+  | {
+      state: "unavailable";
+      title: string;
+      orgName: string;
+      documentType: DocumentType;
+      documentLabels: DocumentLabelOverrides;
+    }
   | {
       state: "expired";
       title: string;
@@ -86,6 +100,8 @@ export type PublicEventPageState =
       retentionUntil: string;
       contactEmail: string | null;
       contactPhone: string | null;
+      documentType: DocumentType;
+      documentLabels: DocumentLabelOverrides;
     }
   | { state: "ok"; event: PublicEventInfo };
 
@@ -129,11 +145,16 @@ export async function getPublicEventPageState(
     return { state: "not_found" };
   }
 
+  const documentType = normalizeDocumentType(row.document_type);
+  const documentLabels = sanitizeDocumentLabelOverrides(row.document_labels);
+
   if (orgRel.status !== "active") {
     return {
       state: "unavailable",
       title: String(row.title ?? "Event"),
       orgName: String(orgRel.name ?? "Organization"),
+      documentType,
+      documentLabels,
     };
   }
 
@@ -156,6 +177,8 @@ export async function getPublicEventPageState(
       retentionUntil,
       contactEmail,
       contactPhone,
+      documentType,
+      documentLabels,
     };
   }
 
@@ -198,6 +221,8 @@ export async function getPublicEventPageState(
         row.qr_size !== null && row.qr_size !== undefined
           ? Number(row.qr_size)
           : 54,
+      documentType,
+      documentLabels,
     },
   };
 }

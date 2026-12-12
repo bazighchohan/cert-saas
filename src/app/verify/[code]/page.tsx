@@ -2,6 +2,7 @@ import "server-only";
 
 import { headers } from "next/headers";
 import Link from "next/link";
+import { getDocumentLabels } from "@/lib/document-labels";
 import { lookupCertificateByVerifyCode } from "@/lib/public-verify";
 import { clientIpFromHeaders, enforceRateLimit } from "@/lib/rate-limit";
 
@@ -33,6 +34,13 @@ export default async function PublicVerifyCertificatePage({
   }
 
   const result = await lookupCertificateByVerifyCode(code);
+  const labels =
+    result.status === "valid" || result.status === "revoked"
+      ? getDocumentLabels(
+          result.certificate.documentType,
+          result.certificate.documentLabels,
+        )
+      : getDocumentLabels("certificate");
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 px-4 py-12 text-slate-900">
@@ -44,7 +52,7 @@ export default async function PublicVerifyCertificatePage({
             </div>
             <div>
               <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">
-                Verified Authentic Certificate
+                {labels.verifyValidBadge}
               </span>
               <h1 className="mt-3 text-2xl font-bold text-slate-900">
                 {result.certificate.recipientName}
@@ -105,7 +113,7 @@ export default async function PublicVerifyCertificatePage({
             </div>
             <div>
               <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-red-700 ring-1 ring-red-300">
-                REVOKED
+                {labels.verifyRevokedBadge}
               </span>
               <h1 className="mt-3 text-2xl font-bold text-slate-900">
                 {result.certificate.recipientName}
@@ -114,8 +122,7 @@ export default async function PublicVerifyCertificatePage({
                 {result.certificate.certificateLabel}
               </p>
               <p className="mt-2 text-xs text-red-700">
-                This certificate has been revoked by the issuing organization and
-                is no longer valid.
+                {labels.verifyRevokedBody}
               </p>
               {result.certificate.revokedReason && (
                 <p className="mt-1 text-xs text-slate-600">
@@ -172,10 +179,10 @@ export default async function PublicVerifyCertificatePage({
               ✕
             </div>
             <h1 className="text-lg font-bold text-slate-900">
-              Certificate Not Found
+              {labels.verifyNotFoundTitle}
             </h1>
             <p className="text-xs text-slate-600">
-              No active verified certificate matches code{" "}
+              {labels.verifyNotFoundBodyPrefix}{" "}
               <code className="font-mono font-semibold">
                 {String(code).slice(0, 32)}
               </code>

@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button, Input } from "@/components/ui";
+import {
+  getDocumentLabels,
+  type DocumentLabelOverrides,
+  type DocumentLabels,
+  type DocumentType,
+} from "@/lib/document-labels";
 import type {
   ScanApiResponse,
   ScanBanner,
@@ -84,7 +90,11 @@ function playFeedback(banner: ScanBanner, muted: boolean) {
   }
 }
 
-function bannerMeta(banner: ScanBanner, firstScannedAt: string | null): {
+function bannerMeta(
+  banner: ScanBanner,
+  firstScannedAt: string | null,
+  labels: DocumentLabels,
+): {
   label: string;
   subtext: string;
   classes: string;
@@ -93,7 +103,7 @@ function bannerMeta(banner: ScanBanner, firstScannedAt: string | null): {
     case "VALID":
       return {
         label: "VALID",
-        subtext: "Certificate is authentic for this event.",
+        subtext: labels.scannerValidDetail,
         classes: "border-emerald-300 bg-emerald-600 text-white",
       };
     case "ALREADY_SCANNED":
@@ -107,19 +117,19 @@ function bannerMeta(banner: ScanBanner, firstScannedAt: string | null): {
     case "REVOKED":
       return {
         label: "REVOKED",
-        subtext: "This certificate has been revoked by the organizer.",
+        subtext: labels.scannerRevokedDetail,
         classes: "border-red-300 bg-red-600 text-white",
       };
     case "WRONG_EVENT":
       return {
         label: "WRONG EVENT",
-        subtext: "This certificate belongs to a different event in your organization.",
+        subtext: `This ${labels.singularLower} belongs to a different event in your organization.`,
         classes: "border-orange-300 bg-orange-600 text-white",
       };
     default:
       return {
         label: "NOT FOUND",
-        subtext: "No matching certificate found in your organization.",
+        subtext: labels.scannerNotFoundDetail,
         classes: "border-slate-300 bg-slate-800 text-white",
       };
   }
@@ -136,11 +146,14 @@ export default function ScannerClient({
     title: string;
     slug: string;
     identifierLabel: string;
+    documentType?: DocumentType;
+    documentLabels?: DocumentLabelOverrides;
   };
   orgName: string;
   backHref: string;
   backLabel: string;
 }) {
+  const eventId = event.id;
   const [mode, setMode] = useState<ScanMode>("check_in");
   const [muted, setMuted] = useState(false);
   const [manualCode, setManualCode] = useState("");
@@ -183,7 +196,7 @@ export default function ScannerClient({
       setApiError(null);
 
       try {
-        const res = await fetch(`/api/dashboard/events/${event.id}/scan`, {
+        const res = await fetch(`/api/dashboard/events/${eventId}/scan`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ code: clean, mode }),
@@ -206,17 +219,16 @@ export default function ScannerClient({
         };
         setLastResult(fullResult);
         playFeedback(fullResult.banner, muted);
-        if (source === "manual") {
-          setManualCode("");
-        }
+        return true;
       } catch {
-        setApiError("Network error while verifying certificate.");
+        setApiError("Network error while verifying scan.");
+        return false;
       } finally {
         inFlightRef.current = false;
         setSubmitting(false);
       }
     },
-    [event.id, mode, muted],
+    [eventId, mode, muted],
   );
 
   // Start rear camera and keep it open continuously
@@ -277,7 +289,7 @@ export default function ScannerClient({
         if (name === "NotAllowedError" || name === "PermissionDeniedError") {
           setCameraStatus("denied");
           setCameraNote(
-            "Camera permission was denied. Enable camera access in your browser site settings and reload, or type the certificate serial below.",
+            "Camera permission was denied. Enable camera access in your browser site settings and reload, or type the serial below.",
           );
         } else {
           setCameraStatus("error");
@@ -298,13 +310,17 @@ export default function ScannerClient({
     };
   }, [submitScan]);
 
-  function handleManualSubmit(e: FormEvent) {
+  async function handleManualSubmit(e: FormEvent) {
     e.preventDefault();
-    void submitScan(manualCode, "manual");
+    const ok = await submitScan(manualCode, "manual");
+    if (ok) {
+      setManualCode("");
+    }
   }
 
+  const docLabels = getDocumentLabels(event.documentType, event.documentLabels);
   const bannerInfo = lastResult
-    ? bannerMeta(lastResult.banner, lastResult.firstScannedAt)
+    ? bannerMeta(lastResult.banner, lastResult.firstScannedAt, docLabels)
     : null;
 
   return (
@@ -321,7 +337,7 @@ export default function ScannerClient({
             {event.title}
           </h1>
           <p className="text-xs text-slate-500">
-            {orgName} · QR Verification &amp; Check-In Scanner
+            {orgName} · {docLabels.scannerHeaderTitle}
           </p>
         </div>
 
@@ -471,7 +487,7 @@ export default function ScannerClient({
               </div>
               <div>
                 <dt className="font-semibold text-slate-500">
-                  Certificate Type
+                  {docLabels.scannerTypeFieldLabel}
                 </dt>
                 <dd className="mt-0.5 font-semibold text-slate-900">
                   {lastResult.card.certificateType}

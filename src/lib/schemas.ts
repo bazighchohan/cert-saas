@@ -103,6 +103,23 @@ export const ResetPasswordInputSchema = z.object({
 // -----------------------------------------------------------------------------
 // Events Server Actions & Settings
 // -----------------------------------------------------------------------------
+export const DocumentTypeSchema = z.enum([
+  "certificate",
+  "entry_pass",
+  "ticket",
+  "custom",
+]);
+
+export const DocumentLabelOverridesSchema = z
+  .object({
+    singular: z.string().trim().max(40).optional().or(z.literal("")),
+    plural: z.string().trim().max(40).optional().or(z.literal("")),
+    downloadButton: z.string().trim().max(60).optional().or(z.literal("")),
+    portalSubtitle: z.string().trim().max(80).optional().or(z.literal("")),
+    verifyValidBadge: z.string().trim().max(80).optional().or(z.literal("")),
+  })
+  .optional();
+
 export const EventDetailsInputSchema = z.object({
   title: z
     .string()
@@ -129,6 +146,7 @@ export const EventDetailsInputSchema = z.object({
     .max(40, "Contact phone cannot exceed 40 characters.")
     .optional()
     .or(z.literal("")),
+  documentType: DocumentTypeSchema.optional(),
 });
 
 export const UpdateEventOverviewSchema = EventDetailsInputSchema.extend({
@@ -150,6 +168,8 @@ export const UpdateEventSettingsSchema = z.object({
   qrPosition: z
     .enum(["bottom-right", "bottom-left", "top-right", "top-left", "custom"])
     .optional(),
+  documentType: DocumentTypeSchema.optional(),
+  documentLabels: DocumentLabelOverridesSchema,
 });
 
 export const DeleteEventSchema = z.object({

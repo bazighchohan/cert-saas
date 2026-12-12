@@ -2,6 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { PublicCertificateCardItem } from "@/app/api/public/e/[slug]/lookup/route";
+import {
+  getDocumentLabels,
+  type DocumentLabelOverrides,
+  type DocumentType,
+} from "@/lib/document-labels";
 
 function parseFilenameFromHeader(disposition: string | null): string | null {
   if (!disposition) return null;
@@ -20,6 +25,7 @@ function CertificatePreviewThumbnail({
   label,
   pageWidthPt,
   pageHeightPt,
+  fallbackText,
 }: {
   slug: string;
   token: string;
@@ -27,6 +33,7 @@ function CertificatePreviewThumbnail({
   label: string;
   pageWidthPt: number | null;
   pageHeightPt: number | null;
+  fallbackText: string;
 }) {
   const [imgDataUrl, setImgDataUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -95,7 +102,7 @@ function CertificatePreviewThumbnail({
         />
       ) : failed ? (
         <div className="flex h-full items-center justify-center p-4 text-center text-xs text-slate-500">
-          Preview ready — click Download below to save your PDF certificate.
+          {fallbackText}
         </div>
       ) : (
         <div className="flex h-full items-center justify-center gap-2 p-4 text-xs font-medium text-slate-500">
@@ -116,13 +123,19 @@ export default function PublicEventPortalClient({
   requireNameMatch,
   contactEmail,
   contactPhone,
+  documentType = "certificate",
+  documentLabels,
 }: {
   slug: string;
   identifierLabel: string;
   requireNameMatch: boolean;
   contactEmail: string | null;
   contactPhone: string | null;
+  documentType?: DocumentType;
+  documentLabels?: DocumentLabelOverrides;
 }) {
+  const labels = getDocumentLabels(documentType, documentLabels);
+
   // Lookup form state
   const [identifier, setIdentifier] = useState("");
   const [fullName, setFullName] = useState("");
@@ -139,10 +152,13 @@ export default function PublicEventPortalClient({
     PublicCertificateCardItem[]
   >([]);
 
-  // Download state per certificate card
+  // Download state per card
   const [downloadingCertId, setDownloadingCertId] = useState<string | null>(
     null,
   );
+  const [downloadingFormat, setDownloadingFormat] = useState<
+    "pdf" | "png" | null
+  >(null);
   const [cardMessages, setCardMessages] = useState<
     Record<string, { tone: "success" | "error"; text: string }>
   >({});
@@ -183,10 +199,7 @@ export default function PublicEventPortalClient({
       };
 
       if (!res.ok || !data.token || !data.certificates) {
-        setLookupError(
-          data.error ||
-            "We couldn’t find a matching certificate record. Please double-check your details and try again.",
-        );
+        setLookupError(data.error || labels.portalLookupNotFoundError);
         return;
       }
 
@@ -204,10 +217,14 @@ export default function PublicEventPortalClient({
     }
   }
 
-  async function handleDownloadCertificate(card: PublicCertificateCardItem) {
+  async function handleDownloadDocument(
+    card: PublicCertificateCardItem,
+    format: "pdf" | "png" = "pdf",
+  ) {
     if (!lookupToken) return;
 
     setDownloadingCertId(card.attendeeCertificateId);
+    setDownloadingFormat(format);
     setCardMessages((prev) => {
       const next = { ...prev };
       delete next[card.attendeeCertificateId];
@@ -229,19 +246,58 @@ export default function PublicEventPortalClient({
 
       const contentType = res.headers.get("content-type") ?? "";
       if (res.ok && contentType.includes("application/pdf")) {
-        const blob = await res.blob();
-        const filename =
+        const pdfArrayBuffer = await res.arrayBuffer();
+        const baseFilename =
           parseFilenameFromHeader(res.headers.get("content-disposition")) ??
-          `certificate-${card.key}.pdf`;
+          `${labels.portalFilenamePrefix}-${card.key}.pdf`;
 
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
+        if (format === "png") {
+          const pdfjs = await import("pdfjs-dist");
+          pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+          const doc = await pdfjs.getDocument({
+            data: new Uint8Array(pdfArrayBuffer),
+          }).promise;
+          const page = await doc.getPage(1);
+          const baseVp = page.getViewport({ scale: 1 });
+          const targetWidth = 1600;
+          const scale = Math.max(1.5, targetWidth / baseVp.width);
+          const viewport = page.getViewport({ scale });
+
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(viewport.width);
+          canvas.height = Math.round(viewport.height);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            throw new Error("Canvas context unavailable.");
+          }
+          await page.render({ canvasContext: ctx, canvas, viewport }).promise;
+
+          const pngBlob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, "image/png"),
+          );
+          if (!pngBlob) {
+            throw new Error("PNG export failed.");
+          }
+
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement("a");
+          a.href = pngUrl;
+          a.download = baseFilename.replace(/\.pdf$/i, "") + ".png";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(pngUrl);
+        } else {
+          const blob = new Blob([pdfArrayBuffer], { type: "application/pdf" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = baseFilename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        }
 
         const newCountHeader = Number(
           res.headers.get("x-new-download-count") ?? card.downloadCount + 1,
@@ -269,7 +325,10 @@ export default function PublicEventPortalClient({
           ...prev,
           [card.attendeeCertificateId]: {
             tone: "success",
-            text: "Your certificate PDF has been downloaded.",
+            text:
+              format === "png"
+                ? labels.portalDownloadSuccessPng
+                : labels.portalDownloadSuccessPdf,
           },
         }));
         return;
@@ -302,9 +361,7 @@ export default function PublicEventPortalClient({
         ...prev,
         [card.attendeeCertificateId]: {
           tone: "error",
-          text:
-            errData.error ||
-            "Could not download your certificate. Please try again.",
+          text: errData.error || labels.portalDownloadError,
         },
       }));
     } catch {
@@ -317,6 +374,7 @@ export default function PublicEventPortalClient({
       }));
     } finally {
       setDownloadingCertId(null);
+      setDownloadingFormat(null);
     }
   }
 
@@ -405,6 +463,7 @@ export default function PublicEventPortalClient({
                     label={card.label}
                     pageWidthPt={card.pageWidthPt}
                     pageHeightPt={card.pageHeightPt}
+                    fallbackText={labels.portalPreviewFallback}
                   />
                 </div>
 
@@ -457,24 +516,49 @@ export default function PublicEventPortalClient({
                       )}
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={isDownloading}
-                      onClick={() => void handleDownloadCertificate(card)}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-70"
-                    >
-                      {isDownloading ? (
-                        <>
-                          <span
-                            className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
-                            aria-hidden="true"
-                          />
-                          <span>Preparing PDF...</span>
-                        </>
-                      ) : (
-                        <span>⬇ Download PDF Certificate</span>
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        disabled={isDownloading}
+                        onClick={() => void handleDownloadDocument(card, "pdf")}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-70"
+                      >
+                        {isDownloading && downloadingFormat === "pdf" ? (
+                          <>
+                            <span
+                              className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
+                              aria-hidden="true"
+                            />
+                            <span>Preparing PDF...</span>
+                          </>
+                        ) : (
+                          <span>⬇ {labels.portalDownloadButton}</span>
+                        )}
+                      </button>
+
+                      {labels.supportsPng && (
+                        <button
+                          type="button"
+                          disabled={isDownloading}
+                          onClick={() =>
+                            void handleDownloadDocument(card, "png")
+                          }
+                          className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-70"
+                        >
+                          {isDownloading && downloadingFormat === "png" ? (
+                            <>
+                              <span
+                                className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent"
+                                aria-hidden="true"
+                              />
+                              <span>Rendering PNG...</span>
+                            </>
+                          ) : (
+                            <span>🖼 {labels.portalDownloadPngButton}</span>
+                          )}
+                        </button>
                       )}
-                    </button>
+                    </div>
                   )}
                 </div>
               </article>
@@ -559,7 +643,7 @@ export default function PublicEventPortalClient({
               <span>Checking registration...</span>
             </>
           ) : (
-            <span>Find My Certificate</span>
+            <span>{labels.portalLookupButton}</span>
           )}
         </button>
       </form>

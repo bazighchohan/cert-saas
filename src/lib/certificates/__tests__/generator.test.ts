@@ -89,7 +89,7 @@ describe("generateCertificate()", () => {
     assert.equal(parsed.getPageCount(), 1);
     assert.equal(parsed.getAuthor(), "FAST Computing Society");
     assert.equal(parsed.getTitle(), "National AI Seminar 2026 – Bazigh Ali");
-    assert.equal(parsed.getSubject(), "National AI Seminar 2026");
+    assert.equal(parsed.getSubject(), "National AI Seminar 2026 — Certificate");
   });
 
   it("auto-shrinks a very long name to fit max_name_width from the certificate_types row", async () => {

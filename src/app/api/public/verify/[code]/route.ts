@@ -1,6 +1,7 @@
 import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
+import { getDocumentLabels } from "@/lib/document-labels";
 import { lookupCertificateByVerifyCode } from "@/lib/public-verify";
 import { clientIp, enforceRateLimit } from "@/lib/rate-limit";
 import { VerifyCodeSchema } from "@/lib/schemas";
@@ -56,12 +57,16 @@ export async function GET(
   }
 
   if (res.status === "revoked") {
+    const labels = getDocumentLabels(
+      res.certificate.documentType,
+      res.certificate.documentLabels,
+    );
     return NextResponse.json(
       {
         valid: false,
         revoked: true,
         status: "REVOKED",
-        error: "This certificate has been revoked by the issuing organization.",
+        error: labels.verifyRevokedBody,
         certificate: res.certificate,
       },
       { status: 200, headers: { "Cache-Control": "no-store" } },

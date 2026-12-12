@@ -1,3 +1,8 @@
+import {
+  getDocumentLabels,
+  type DocumentLabelOverrides,
+  type DocumentType,
+} from "@/lib/document-labels";
 import { areEmailsEnabled } from "@/lib/feature-flags";
 
 export interface EmailSendResult {
@@ -210,6 +215,42 @@ export async function notifyCustomerOrganizationRejected(
       <p>Hi ${escapeHtml(input.contactName || "there")},</p>
       <p>We could not approve the request for <strong>${escapeHtml(input.orgName)}</strong>.</p>
       <p><strong>Reason:</strong> ${escapeHtml(input.reason)}</p>
+    </div>
+  `;
+
+  return sendResendEmail(
+    { to: input.toEmail, subject, html, text },
+    options,
+  );
+}
+
+export async function notifyAttendeeDocumentIssued(
+  input: {
+    toEmail: string;
+    recipientName: string;
+    eventTitle: string;
+    orgName: string;
+    portalUrl: string;
+    documentType?: DocumentType;
+    documentLabels?: DocumentLabelOverrides;
+  },
+  options?: { env?: EnvLike; fetchImpl?: FetchLike },
+): Promise<EmailSendResult> {
+  const labels = getDocumentLabels(input.documentType, input.documentLabels);
+  const subject = labels.emailSubjectIssued(input.eventTitle);
+  const text = [
+    `Hi ${input.recipientName || "there"},`,
+    ``,
+    `Your ${labels.singularLower} for "${input.eventTitle}" from ${input.orgName} is ready.`,
+    `${labels.portalDownloadButton}: ${input.portalUrl}`,
+  ].join("\n");
+
+  const html = `
+    <div style="font-family:system-ui,sans-serif;line-height:1.5;color:#0f172a">
+      <h2>${escapeHtml(subject)}</h2>
+      <p>Hi ${escapeHtml(input.recipientName || "there")},</p>
+      <p>Your ${escapeHtml(labels.singularLower)} for <strong>${escapeHtml(input.eventTitle)}</strong> from <strong>${escapeHtml(input.orgName)}</strong> is ready.</p>
+      <p><a href="${escapeHtml(input.portalUrl)}">${escapeHtml(labels.portalDownloadButton)}</a></p>
     </div>
   `;
 

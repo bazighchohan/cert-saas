@@ -6,6 +6,13 @@ import {
   executeEventDataPurge,
   filterSafeOrgPaths,
 } from "@/lib/data-deletion";
+import {
+  defaultDownloadLimitForDocumentType,
+  normalizeDocumentType,
+  sanitizeDocumentLabelOverrides,
+  type DocumentLabelOverrides,
+  type DocumentType,
+} from "@/lib/document-labels";
 import { validateEventSlug } from "@/lib/event-validation";
 import {
   assertWithinPlan,
@@ -42,6 +49,7 @@ export interface CreateEventInput {
   eventDate?: string;
   contactEmail?: string;
   contactPhone?: string;
+  documentType?: DocumentType;
 }
 
 export interface UpdateEventOverviewInput {
@@ -63,6 +71,8 @@ export interface UpdateEventSettingsInput {
   downloadLimit: number | null;
   showQr?: boolean;
   qrPosition?: "bottom-right" | "bottom-left" | "top-right" | "top-left" | "custom";
+  documentType?: DocumentType;
+  documentLabels?: DocumentLabelOverrides;
 }
 
 function addMonthsUtcIso(months: number, fromDate = new Date()): string {
@@ -258,6 +268,18 @@ export async function createEventAction(
   if (!row?.event_id) {
     return { error: "Failed to create event." };
   }
+
+  // Apply document_type and its default download_limit (e.g. unlimited for entry passes)
+  const docType = normalizeDocumentType(input.documentType);
+  const defaultLimit = defaultDownloadLimitForDocumentType(docType);
+  await admin
+    .from("events")
+    .update({
+      document_type: docType,
+      download_limit: defaultLimit,
+    })
+    .eq("id", row.event_id)
+    .eq("org_id", org.id);
 
   revalidatePath("/dashboard", "layout");
   revalidatePath("/dashboard/billing");
@@ -472,6 +494,12 @@ export async function updateEventSettingsAction(
       : {}),
     ...(input.showQr !== undefined ? { show_qr: Boolean(input.showQr) } : {}),
     ...(input.qrPosition !== undefined ? { qr_position: qrPosition } : {}),
+    ...(input.documentType !== undefined
+      ? { document_type: normalizeDocumentType(input.documentType) }
+      : {}),
+    ...(input.documentLabels !== undefined
+      ? { document_labels: sanitizeDocumentLabelOverrides(input.documentLabels) }
+      : {}),
   };
 
   let { data: updated, error: updateErr } = await supabase
@@ -484,7 +512,7 @@ export async function updateEventSettingsAction(
 
   if (
     updateErr &&
-    /show_qr|qr_position|uppercase_identifiers|retention_until/i.test(
+    /show_qr|qr_position|uppercase_identifiers|retention_until|document_type|document_labels/i.test(
       updateErr.message,
     )
   ) {

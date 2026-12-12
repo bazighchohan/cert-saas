@@ -17,6 +17,11 @@ import type {
   CreateEventBlockInfo,
   EventSummaryRow,
 } from "@/lib/dashboard-data";
+import {
+  DOCUMENT_TYPE_OPTIONS,
+  getDocumentLabels,
+  type DocumentType,
+} from "@/lib/document-labels";
 import { slugifyEventTitle, validateEventSlug } from "@/lib/event-validation";
 import { formatExpiryCountdown } from "@/lib/pricing";
 
@@ -46,6 +51,7 @@ export default function EventsListClient({
   const [eventDate, setEventDate] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
+  const [documentType, setDocumentType] = useState<DocumentType>("certificate");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [showBillingLink, setShowBillingLink] = useState(false);
@@ -62,6 +68,7 @@ export default function EventsListClient({
     setEventDate("");
     setContactEmail("");
     setContactPhone("");
+    setDocumentType("certificate");
     setFormError(createEventBlock ? createEventBlock.message : null);
     setShowBillingLink(Boolean(createEventBlock));
     setCreateModalOpen(true);
@@ -101,6 +108,7 @@ export default function EventsListClient({
         eventDate,
         contactEmail,
         contactPhone,
+        documentType,
       });
 
       if (res.error) {
@@ -134,19 +142,27 @@ export default function EventsListClient({
     {
       key: "title",
       header: "Event",
-      render: (row) => (
-        <div>
-          <Link
-            href={`/dashboard/events/${row.id}`}
-            className="font-semibold text-slate-900 hover:text-indigo-600"
-          >
-            {row.title}
-          </Link>
-          {row.subtitle && (
-            <p className="text-xs text-slate-500">{row.subtitle}</p>
-          )}
-        </div>
-      ),
+      render: (row) => {
+        const labels = getDocumentLabels(row.documentType, row.documentLabels);
+        return (
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/dashboard/events/${row.id}`}
+                className="font-semibold text-slate-900 hover:text-indigo-600"
+              >
+                {row.title}
+              </Link>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                {labels.singular}
+              </span>
+            </div>
+            {row.subtitle && (
+              <p className="text-xs text-slate-500">{row.subtitle}</p>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "slug",
@@ -159,12 +175,13 @@ export default function EventsListClient({
     },
     {
       key: "certificates",
-      header: "Certificates",
+      header: "Issued",
       render: (row) => {
         const used = row.certificatesIssuedCount ?? row.attendeeCount;
+        const labels = getDocumentLabels(row.documentType, row.documentLabels);
         return (
           <span className="font-mono text-xs font-semibold text-slate-800">
-            {used} / {row.maxCertificates} certificates
+            {used} / {row.maxCertificates} {labels.quotaUnitLabel}
           </span>
         );
       },
@@ -342,6 +359,34 @@ export default function EventsListClient({
             maxLength={300}
             disabled={submitting}
           />
+
+          <div>
+            <label
+              htmlFor="event-document-type"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Document type *
+            </label>
+            <select
+              id="event-document-type"
+              value={documentType}
+              onChange={(e) => setDocumentType(e.target.value as DocumentType)}
+              disabled={submitting}
+              className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            >
+              {DOCUMENT_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500">
+              {
+                DOCUMENT_TYPE_OPTIONS.find((o) => o.value === documentType)
+                  ?.description
+              }
+            </p>
+          </div>
 
           <div>
             <Input

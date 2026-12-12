@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
+import { getDocumentLabels } from "@/lib/document-labels";
 import {
   computeNamePlacementPt,
   getFontFileForStyle,
@@ -294,18 +295,22 @@ export async function generateCertificateDetailed({
     height: Number((computed.effectiveFontSizePt * 1.25).toFixed(2)),
   };
 
-  // 5. Embed PDF metadata (Title, Author = org name, Subject = event title)
-  const titleParts = [
-    config.eventTitle?.trim() || rowCfg.label,
-    cleanName,
-  ].filter(Boolean);
-  pdf.setTitle(titleParts.join(" – "));
+  // 5. Embed PDF metadata using central document-type labels
+  const docLabels = getDocumentLabels(
+    config.documentType,
+    config.documentLabels,
+  );
+  const eventTitleTrimmed = config.eventTitle?.trim() || "";
+  pdf.setTitle(docLabels.pdfTitle(eventTitleTrimmed || rowCfg.label, cleanName));
   if (config.orgName?.trim()) {
     pdf.setAuthor(config.orgName.trim());
   }
-  if (config.eventTitle?.trim()) {
-    pdf.setSubject(config.eventTitle.trim());
+  if (eventTitleTrimmed) {
+    pdf.setSubject(docLabels.pdfSubject(eventTitleTrimmed));
   }
+  pdf.setKeywords(
+    docLabels.pdfKeywords(eventTitleTrimmed || docLabels.singular, rowCfg.label),
+  );
   pdf.setCreator("cert-saas");
   pdf.setProducer("cert-saas");
   pdf.setCreationDate(new Date());

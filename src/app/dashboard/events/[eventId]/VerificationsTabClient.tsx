@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Input, Modal, useToast } from "@/components/ui";
+import {
+  getDocumentLabels,
+  type DocumentLabelOverrides,
+  type DocumentType,
+} from "@/lib/document-labels";
 import type {
   FailedOrDuplicateScanItem,
   ScannerSummaryRow,
@@ -69,10 +74,15 @@ function resultLabel(result: FailedOrDuplicateScanItem["result"]): string {
 export default function VerificationsTabClient({
   eventId,
   identifierLabel,
+  documentType = "certificate",
+  documentLabels,
 }: {
   eventId: string;
   identifierLabel: string;
+  documentType?: DocumentType;
+  documentLabels?: DocumentLabelOverrides;
 }) {
+  const docLabels = getDocumentLabels(documentType, documentLabels);
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
@@ -257,8 +267,10 @@ export default function VerificationsTabClient({
             {counters.checkedIn}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            of {counters.totalCertificates} issued certificate
-            {counters.totalCertificates === 1 ? "" : "s"}
+            of {counters.totalCertificates} issued{" "}
+            {counters.totalCertificates === 1
+              ? docLabels.singularLower
+              : docLabels.pluralLower}
           </p>
         </div>
 
@@ -270,7 +282,7 @@ export default function VerificationsTabClient({
             {counters.notYetScanned}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Active certificates awaiting check-in
+            Active {docLabels.pluralLower} awaiting check-in
             {counters.revokedCount > 0 ? ` · ${counters.revokedCount} revoked` : ""}
           </p>
         </div>
@@ -570,22 +582,21 @@ export default function VerificationsTabClient({
         )}
       </section>
 
-      {/* Certificate Revocation & Restore Management */}
+      {/* Document Revocation & Restore Management */}
       {canRevoke && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div>
             <h2 className="text-sm font-bold text-slate-900">
-              Certificate Revocation &amp; Restore
+              {docLabels.revocationSectionTitle}
             </h2>
             <p className="text-xs text-slate-500">
-              Revoked certificates are immediately blocked from downloading and
-              display as REVOKED on public verification and scanner checks.
+              {docLabels.revocationSectionHelp}
             </p>
           </div>
 
           {(data?.certificates.length ?? 0) === 0 ? (
             <p className="mt-4 text-xs text-slate-500">
-              No certificates match your current search.
+              No {docLabels.pluralLower} match your current search.
             </p>
           ) : (
             <div className="mt-4 overflow-x-auto">
@@ -594,7 +605,9 @@ export default function VerificationsTabClient({
                   <tr className="text-slate-500">
                     <th className="py-2 pr-3 font-semibold">Attendee</th>
                     <th className="px-3 py-2 font-semibold">{identifierLabel}</th>
-                    <th className="px-3 py-2 font-semibold">Type</th>
+                    <th className="px-3 py-2 font-semibold">
+                      {docLabels.typeColumnLabel}
+                    </th>
                     <th className="px-3 py-2 font-semibold">Serial</th>
                     <th className="px-3 py-2 font-semibold">Status</th>
                     <th className="pl-3 py-2 text-right font-semibold">Action</th>
@@ -707,14 +720,14 @@ export default function VerificationsTabClient({
         </div>
       </Modal>
 
-      {/* Revoke / Restore Certificate Modal */}
+      {/* Revoke / Restore Modal */}
       <Modal
         open={Boolean(revokeTarget)}
         onClose={() => setRevokeTarget(null)}
         title={
           revokeTarget?.currentlyRevoked
-            ? "Restore Certificate"
-            : "Revoke Certificate"
+            ? docLabels.restoreModalTitle
+            : docLabels.revokeModalTitle
         }
       >
         <div className="space-y-4">

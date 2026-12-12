@@ -1,3 +1,7 @@
+import type {
+  DocumentLabelOverrides,
+  DocumentType,
+} from "@/lib/document-labels";
 import type { TemplateMimeType } from "@/lib/template-validator";
 
 export type QrPosition =
@@ -68,6 +72,10 @@ export interface CertificateGenerationConfig {
   qrSizePt?: number;
   /** Base origin for verification links (e.g. "https://cert-saas.vercel.app"). Links to `{verifyBaseUrl}/verify/{code}`. */
   verifyBaseUrl?: string | null;
+  /** Event document type for PDF metadata wording. */
+  documentType?: DocumentType | null;
+  /** Optional per-event document label overrides for PDF metadata wording. */
+  documentLabels?: DocumentLabelOverrides | null;
 }
 
 export interface GenerateCertificateInput {

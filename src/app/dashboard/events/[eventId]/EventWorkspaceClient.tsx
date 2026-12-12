@@ -16,6 +16,12 @@ import {
   updateEventSettingsAction,
 } from "@/app/dashboard/events/actions";
 import type { EventDetail } from "@/lib/dashboard-data";
+import {
+  defaultDownloadLimitForDocumentType,
+  DOCUMENT_TYPE_OPTIONS,
+  getDocumentLabels,
+  type DocumentType,
+} from "@/lib/document-labels";
 import { validateEventSlug } from "@/lib/event-validation";
 import { formatExpiryCountdown } from "@/lib/pricing";
 import AttendeesTabClient from "./AttendeesTabClient";
@@ -88,8 +94,30 @@ export default function EventWorkspaceClient({
   const [qrPosition, setQrPosition] = useState<
     "bottom-right" | "bottom-left" | "top-right" | "top-left" | "custom"
   >(event.qrPosition);
+  const [documentType, setDocumentType] = useState<DocumentType>(
+    event.documentType,
+  );
+  const [labelSingular, setLabelSingular] = useState(
+    event.documentLabels.singular ?? "",
+  );
+  const [labelPlural, setLabelPlural] = useState(
+    event.documentLabels.plural ?? "",
+  );
+  const [labelDownloadButton, setLabelDownloadButton] = useState(
+    event.documentLabels.downloadButton ?? "",
+  );
+  const [labelVerifyBadge, setLabelVerifyBadge] = useState(
+    event.documentLabels.verifyValidBadge ?? "",
+  );
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
+
+  const docLabels = getDocumentLabels(documentType, {
+    singular: labelSingular,
+    plural: labelPlural,
+    downloadButton: labelDownloadButton,
+    verifyValidBadge: labelVerifyBadge,
+  });
 
   // Delete confirmation modal state
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -193,6 +221,13 @@ export default function EventWorkspaceClient({
         downloadLimit,
         showQr,
         qrPosition,
+        documentType,
+        documentLabels: {
+          singular: labelSingular,
+          plural: labelPlural,
+          downloadButton: labelDownloadButton,
+          verifyValidBadge: labelVerifyBadge,
+        },
       });
 
       if (res.error) {
@@ -233,9 +268,7 @@ export default function EventWorkspaceClient({
       }
 
       showToast(
-        nextReleased
-          ? "Certificates released! Public downloads are now enabled."
-          : "Certificates set to Draft (downloads paused).",
+        nextReleased ? docLabels.releasedToast : docLabels.pausedToast,
         "success",
       );
       router.refresh();
@@ -326,7 +359,8 @@ export default function EventWorkspaceClient({
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600">
             <strong className="text-slate-900">
-              {event.certificatesIssuedCount} / {event.maxCertificates} certificates
+              {event.certificatesIssuedCount} / {event.maxCertificates}{" "}
+              {docLabels.quotaUnitLabel}
             </strong>
             {event.purchaseExpiresAt && (
               <span className="text-slate-500">
@@ -339,7 +373,7 @@ export default function EventWorkspaceClient({
             href={`/dashboard/billing?topupEventId=${event.id}`}
             className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
           >
-            + Top up certificates
+            {docLabels.topUpButtonLabel}
           </Link>
           <Button
             variant={released ? "secondary" : "primary"}
@@ -347,7 +381,7 @@ export default function EventWorkspaceClient({
             loading={savingSettings}
             onClick={() => handleQuickReleaseToggle(!released)}
           >
-            {released ? "Pause Downloads" : "Release Certificates"}
+            {released ? "Pause Downloads" : docLabels.releaseButtonLabel}
           </Button>
         </div>
       </div>
@@ -402,7 +436,7 @@ export default function EventWorkspaceClient({
                 {event.certificatesIssuedCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Certificates claimed
+                {docLabels.plural} claimed
               </p>
             </div>
 
@@ -414,7 +448,7 @@ export default function EventWorkspaceClient({
                 {event.certificateTypesCount}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Certificate type(s)
+                {docLabels.typesCountCaption}
               </p>
             </div>
 
@@ -574,6 +608,13 @@ export default function EventWorkspaceClient({
         <VerificationsTabClient
           eventId={event.id}
           identifierLabel={event.identifierLabel}
+          documentType={documentType}
+          documentLabels={{
+            singular: labelSingular,
+            plural: labelPlural,
+            downloadButton: labelDownloadButton,
+            verifyValidBadge: labelVerifyBadge,
+          }}
         />
       )}
 
@@ -602,11 +643,10 @@ export default function EventWorkspaceClient({
                       htmlFor="setting-released"
                       className="text-sm font-bold text-slate-900"
                     >
-                      Release certificates to attendees
+                      {docLabels.releaseToggleLabel}
                     </label>
                     <p className="mt-0.5 text-xs text-slate-600">
-                      When enabled, attendees visiting{" "}
-                      <code className="font-mono">/e/{event.slug}</code> can look up and download their certificates. When disabled, the page displays a &ldquo;Coming Soon&rdquo; message.
+                      {docLabels.releaseToggleHelp(event.slug)}
                     </p>
                   </div>
                   <input
@@ -687,10 +727,92 @@ export default function EventWorkspaceClient({
                   />
                 </div>
 
+                {/* Document Type & Per-Event Label Overrides */}
+                <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                  <div>
+                    <label
+                      htmlFor="setting-document-type"
+                      className="text-sm font-bold text-slate-900"
+                    >
+                      Document type &amp; wording
+                    </label>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Controls all user-facing wording across the attendee portal, verification page, scanner, and PDF metadata. Entry passes default to unlimited downloads and offer PNG + PDF output.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {DOCUMENT_TYPE_OPTIONS.map((opt) => {
+                      const active = documentType === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={savingSettings}
+                          onClick={() => {
+                            setDocumentType(opt.value);
+                            if (opt.value === "entry_pass") {
+                              setDownloadLimit(
+                                defaultDownloadLimitForDocumentType("entry_pass"),
+                              );
+                            }
+                          }}
+                          className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                            active
+                              ? "border-indigo-600 bg-indigo-50 text-indigo-800 ring-2 ring-indigo-500/20"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+                    <Input
+                      id="setting-label-singular"
+                      label="Custom singular label (optional)"
+                      placeholder={docLabels.singular}
+                      value={labelSingular}
+                      onChange={(e) => setLabelSingular(e.target.value)}
+                      maxLength={40}
+                      disabled={savingSettings}
+                    />
+                    <Input
+                      id="setting-label-plural"
+                      label="Custom plural label (optional)"
+                      placeholder={docLabels.plural}
+                      value={labelPlural}
+                      onChange={(e) => setLabelPlural(e.target.value)}
+                      maxLength={40}
+                      disabled={savingSettings}
+                    />
+                    <Input
+                      id="setting-label-download-btn"
+                      label="Custom download button text (optional)"
+                      placeholder={docLabels.portalDownloadButton}
+                      value={labelDownloadButton}
+                      onChange={(e) => setLabelDownloadButton(e.target.value)}
+                      maxLength={60}
+                      disabled={savingSettings}
+                    />
+                    <Input
+                      id="setting-label-verify-badge"
+                      label="Custom /verify badge text (optional)"
+                      placeholder={docLabels.verifyValidBadge}
+                      value={labelVerifyBadge}
+                      onChange={(e) => setLabelVerifyBadge(e.target.value)}
+                      maxLength={80}
+                      disabled={savingSettings}
+                    />
+                  </div>
+                </div>
+
                 {/* Download limit selector (1, 3, unlimited) */}
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Download limit per certificate
+                    Download limit per {docLabels.singularLower}
                   </label>
                   <div className="grid grid-cols-3 gap-3">
                     {(

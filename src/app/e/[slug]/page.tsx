@@ -3,6 +3,7 @@ import "server-only";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getDocumentLabels } from "@/lib/document-labels";
 import { getPublicEventPageState } from "@/lib/public-event";
 import PublicEventPortalClient from "./PublicEventPortalClient";
 
@@ -25,11 +26,10 @@ export async function generateMetadata({
     return { title: "This Event Has Expired | cert-saas" };
   }
   const { event } = pageState;
+  const labels = getDocumentLabels(event.documentType, event.documentLabels);
   return {
-    title: `${event.title} — ${event.orgName} | E-Certificate Portal`,
-    description:
-      event.subtitle ||
-      `Download your official e-certificate from ${event.orgName}.`,
+    title: `${event.title} — ${event.orgName} | ${labels.portalTitleSuffix}`,
+    description: event.subtitle || labels.portalDescription(event.orgName),
   };
 }
 
@@ -46,6 +46,10 @@ export default async function PublicEventPage({
   }
 
   if (pageState.state === "unavailable") {
+    const labels = getDocumentLabels(
+      pageState.documentType,
+      pageState.documentLabels,
+    );
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 px-4 py-12 text-slate-900">
         <section
@@ -59,9 +63,7 @@ export default async function PublicEventPage({
             This event page is currently unavailable
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            Certificates for <strong>{pageState.title}</strong> are currently
-            unavailable because the issuing organization&apos;s account is
-            suspended.
+            {labels.portalUnavailableBody(pageState.title)}
           </p>
         </section>
       </main>
@@ -69,6 +71,10 @@ export default async function PublicEventPage({
   }
 
   if (pageState.state === "expired") {
+    const labels = getDocumentLabels(
+      pageState.documentType,
+      pageState.documentLabels,
+    );
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center bg-gradient-to-b from-slate-50 to-slate-100 px-4 py-12 text-slate-900">
         <section
@@ -85,8 +91,7 @@ export default async function PublicEventPage({
             This event has expired
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            The public certificate download period for{" "}
-            <strong>{pageState.title}</strong> has ended.
+            {labels.portalExpiredBody(pageState.title)}
           </p>
           {(pageState.contactEmail || pageState.contactPhone) && (
             <div className="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500">
@@ -117,6 +122,7 @@ export default async function PublicEventPage({
   }
 
   const { event } = pageState;
+  const labels = getDocumentLabels(event.documentType, event.documentLabels);
 
   return (
     <main className="flex min-h-dvh flex-col justify-between bg-gradient-to-b from-slate-50 to-slate-100 px-4 py-10 text-slate-900 sm:py-14">
@@ -187,11 +193,10 @@ export default async function PublicEventPage({
               ⏳
             </div>
             <h2 className="text-lg font-bold text-slate-900">
-              Certificates are not available yet
+              {labels.portalNotAvailableTitle}
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              <strong>{event.orgName}</strong> has not released certificates for{" "}
-              <strong>{event.title}</strong> yet. Please check back soon.
+              {labels.portalNotAvailableBody(event.title)}
             </p>
             {(event.contactEmail || event.contactPhone) && (
               <div className="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500">
@@ -218,6 +223,8 @@ export default async function PublicEventPage({
             requireNameMatch={event.requireNameMatch}
             contactEmail={event.contactEmail}
             contactPhone={event.contactPhone}
+            documentType={event.documentType}
+            documentLabels={event.documentLabels}
           />
         )}
       </div>
@@ -226,7 +233,7 @@ export default async function PublicEventPage({
       <footer className="mx-auto mt-12 w-full max-w-3xl text-center text-xs text-slate-500">
         {(event.contactEmail || event.contactPhone) && (
           <p className="mb-1.5">
-            Need help with your certificate? Contact{" "}
+            Need help with your {labels.singularLower}? Contact{" "}
             <strong className="text-slate-700">{event.orgName}</strong>
             {event.contactEmail ? (
               <>
@@ -253,7 +260,7 @@ export default async function PublicEventPage({
           </p>
         )}
         <p className="text-[11px] text-slate-400">
-          Powered by cert-saas · Verified digital certificates
+          Powered by cert-saas · Verified digital {labels.pluralLower}
         </p>
       </footer>
     </main>

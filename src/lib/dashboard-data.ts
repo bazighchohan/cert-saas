@@ -2,6 +2,12 @@ import "server-only";
 
 import { cache } from "react";
 import { requireDashboardAuth, type CurrentOrg, type CurrentUser } from "@/lib/auth";
+import {
+  normalizeDocumentType,
+  sanitizeDocumentLabelOverrides,
+  type DocumentLabelOverrides,
+  type DocumentType,
+} from "@/lib/document-labels";
 import { isPaymentProofRequired } from "@/lib/feature-flags";
 import {
   isPlanExpired,
@@ -158,6 +164,8 @@ export interface EventSummaryRow {
   showQr: boolean;
   qrPosition: "bottom-right" | "bottom-left" | "top-right" | "top-left" | "custom";
   qrSize: number;
+  documentType: DocumentType;
+  documentLabels: DocumentLabelOverrides;
   createdAt: string;
   updatedAt: string;
   attendeeCount: number;
@@ -495,6 +503,8 @@ function mapEventRow(row: Record<string, unknown>): EventSummaryRow {
       row.qr_size !== null && row.qr_size !== undefined
         ? Number(row.qr_size)
         : 54,
+    documentType: normalizeDocumentType(row.document_type),
+    documentLabels: sanitizeDocumentLabelOverrides(row.document_labels),
     createdAt: row.created_at as string,
     updatedAt: (row.updated_at as string) ?? (row.created_at as string),
     attendeeCount,

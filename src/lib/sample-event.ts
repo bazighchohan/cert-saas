@@ -44,6 +44,8 @@ export const SAMPLE_PUBLIC_EVENT: PublicEventInfo = {
   showQr: true,
   qrPosition: "bottom-right",
   qrSizePt: 56,
+  documentType: "certificate",
+  documentLabels: {},
 };
 
 export const SAMPLE_ATTENDEES: SampleAttendeeRecord[] = [
