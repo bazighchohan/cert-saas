@@ -1,11 +1,13 @@
 import { PDFName, PDFString, StandardFonts, rgb, type PDFDocument, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
+import { computeQrStampLayout, type RectPt } from "./serial";
 import type { QrPosition } from "./types";
 
 export interface StampVerificationQrInput {
   pdf: PDFDocument;
   page: PDFPage;
   verifyCode: string;
+  serialNumber?: string | null;
   verifyBaseUrl?: string | null;
   position?: QrPosition;
   customXPt?: number | null;
@@ -14,15 +16,15 @@ export interface StampVerificationQrInput {
 }
 
 /**
- * Stamps a crisp vector QR code + short human-readable verify code onto the
- * certificate page and attaches a clickable URI link annotation to `/verify/{code}`.
- * Uses merged horizontal module runs so the PDF stream stays tiny (~1 KB).
+ * Stamps a crisp vector QR code (minimum 2 cm / 57 pt) with the human-readable
+ * certificate serial shown beside the QR, and attaches a clickable URI link
+ * annotation to `/verify/{code}`.
  */
 export async function stampVerificationQr(
   input: StampVerificationQrInput,
-): Promise<void> {
+): Promise<RectPt | null> {
   const cleanCode = input.verifyCode.trim();
-  if (!cleanCode) return;
+  if (!cleanCode) return null;
 
   const base = (input.verifyBaseUrl ?? "").trim().replace(/\/+$/, "");
   const verifyUrl = base
@@ -31,60 +33,39 @@ export async function stampVerificationQr(
 
   const qr = QRCode.create(verifyUrl, { errorCorrectionLevel: "M" });
   const moduleCount = qr.modules.size;
-  if (moduleCount <= 0) return;
+  if (moduleCount <= 0) return null;
 
   const { width: pageW, height: pageH } = input.page.getSize();
-  const qrSize = Math.max(28, Math.min(180, input.qrSizePt ?? 54));
-  const margin = 26;
-  const labelHeight = 11;
-  const quietZone = 3.5;
+  const layout = computeQrStampLayout({
+    pageWidthPt: pageW,
+    pageHeightPt: pageH,
+    position: input.position ?? "bottom-right",
+    customXPt: input.customXPt,
+    customYPt: input.customYPt,
+    qrSizePt: input.qrSizePt,
+    hasSideLabel: true,
+  });
 
-  const pos: QrPosition = input.position ?? "bottom-right";
-  let qrX: number;
-  let qrY: number;
+  const { card, qr: qrBox, textColumnX } = layout;
 
-  if (pos === "custom" && input.customXPt != null && input.customYPt != null) {
-    qrX = Math.max(4, Math.min(pageW - qrSize - 4, input.customXPt));
-    qrY = Math.max(labelHeight + 4, Math.min(pageH - qrSize - 4, input.customYPt));
-  } else if (pos === "bottom-left") {
-    qrX = margin;
-    qrY = margin + labelHeight;
-  } else if (pos === "top-right") {
-    qrX = pageW - margin - qrSize;
-    qrY = pageH - margin - qrSize;
-  } else if (pos === "top-left") {
-    qrX = margin;
-    qrY = pageH - margin - qrSize;
-  } else {
-    // bottom-right default
-    qrX = pageW - margin - qrSize;
-    qrY = margin + labelHeight;
-  }
-
-  // 1. White card behind QR + verify code so dark certificate borders never obscure scanning
-  const cardX = qrX - quietZone;
-  const cardY = qrY - labelHeight - 2;
-  const cardW = qrSize + quietZone * 2;
-  const cardH = qrSize + quietZone + labelHeight + 2;
-
+  // 1. White card behind QR + serial so dark certificate borders never obscure scanning
   input.page.drawRectangle({
-    x: cardX,
-    y: cardY,
-    width: cardW,
-    height: cardH,
+    x: card.x,
+    y: card.y,
+    width: card.width,
+    height: card.height,
     color: rgb(1, 1, 1),
     borderColor: rgb(0.84, 0.86, 0.9),
     borderWidth: 0.5,
   });
 
   // 2. Vector QR modules (merged per horizontal run to minimize PDF operators)
-  const cell = qrSize / moduleCount;
+  const cell = qrBox.width / moduleCount;
   const dark = rgb(0.06, 0.1, 0.18);
   const data = qr.modules.data;
 
   for (let row = 0; row < moduleCount; row++) {
-    // QR row 0 is top; PDF Y grows upward from bottom
-    const moduleY = qrY + qrSize - (row + 1) * cell;
+    const moduleY = qrBox.y + qrBox.height - (row + 1) * cell;
     let col = 0;
     while (col < moduleCount) {
       if (!data[row * moduleCount + col]) {
@@ -96,7 +77,7 @@ export async function stampVerificationQr(
         runEnd++;
       }
       input.page.drawRectangle({
-        x: qrX + col * cell,
+        x: qrBox.x + col * cell,
         y: moduleY,
         width: (runEnd - col) * cell,
         height: cell,
@@ -106,19 +87,34 @@ export async function stampVerificationQr(
     }
   }
 
-  // 3. Short verify code printed centered below the QR square
-  const labelFont = await input.pdf.embedFont(StandardFonts.HelveticaBold);
-  const codeText = cleanCode.slice(0, 16);
-  const labelSize = 6.2;
-  const textW = labelFont.widthOfTextAtSize(codeText, labelSize);
-  const textX = qrX + (qrSize - textW) / 2;
+  // 3. Human-readable serial number shown beside the QR code
+  const boldFont = await input.pdf.embedFont(StandardFonts.HelveticaBold);
+  const regularFont = await input.pdf.embedFont(StandardFonts.Helvetica);
+  const displaySerial = (input.serialNumber?.trim() || cleanCode).slice(0, 20);
+  const centerY = qrBox.y + qrBox.height / 2;
 
-  input.page.drawText(codeText, {
-    x: textX,
-    y: qrY - labelHeight + 2.5,
-    size: labelSize,
-    font: labelFont,
-    color: rgb(0.2, 0.25, 0.33),
+  input.page.drawText("SERIAL NO.", {
+    x: textColumnX,
+    y: centerY + 11,
+    size: 5.5,
+    font: boldFont,
+    color: rgb(0.39, 0.45, 0.55),
+  });
+
+  input.page.drawText(displaySerial, {
+    x: textColumnX,
+    y: centerY + 1,
+    size: 7.4,
+    font: boldFont,
+    color: rgb(0.06, 0.1, 0.18),
+  });
+
+  input.page.drawText("Scan QR to verify", {
+    x: textColumnX,
+    y: centerY - 11,
+    size: 5.5,
+    font: regularFont,
+    color: rgb(0.39, 0.45, 0.55),
   });
 
   // 4. Clickable PDF Link annotation when a full http(s) verify URL is available
@@ -126,7 +122,7 @@ export async function stampVerificationQr(
     const linkAnnotation = input.pdf.context.obj({
       Type: "Annot",
       Subtype: "Link",
-      Rect: [cardX, cardY, cardX + cardW, cardY + cardH],
+      Rect: [card.x, card.y, card.x + card.width, card.y + card.height],
       Border: [0, 0, 0],
       A: {
         Type: "Action",
@@ -138,4 +134,6 @@ export async function stampVerificationQr(
     input.page.node.addAnnot(linkRef);
     void PDFName;
   }
+
+  return card;
 }

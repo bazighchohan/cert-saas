@@ -4,6 +4,16 @@ import path from "node:path";
 import { beforeEach, describe, it } from "node:test";
 import { PDFArray, PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import {
+  CERTIFICATE_SERIAL_REGEX,
+  clampQrSizePt,
+  generateCertificateSerial,
+  generateVerifyCode,
+  MIN_QR_SIZE_PT,
+  ptToCm,
+  rectsOverlapPt,
+} from "../serial";
+import { VerifyCodeSchema } from "../../schemas";
+import {
   CertificateValidationError,
   clearCertificateCaches,
   generateCertificate,
@@ -206,5 +216,66 @@ describe("generateCertificate()", () => {
     assert.equal(after.cachedTemplates, 1);
     assert.ok(after.templateCacheHits >= 1, "Second render must hit template cache");
     assert.ok(after.fontCacheHits >= 1, "Second render must hit font cache");
+  });
+
+  it("generates unique unambiguous serials (CERT-XXXX-XXXX) and >=16-char verify codes while keeping legacy codes valid", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 2000; i++) {
+      const serial = generateCertificateSerial();
+      assert.match(serial, CERTIFICATE_SERIAL_REGEX);
+      assert.ok(!/[0O1IL]/.test(serial.slice(5)), `Ambiguous char in ${serial}`);
+      assert.equal(seen.has(serial), false, `Duplicate serial ${serial}`);
+      seen.add(serial);
+    }
+
+    const vCode = generateVerifyCode();
+    assert.ok(vCode.length >= 16, `Expected >=16 chars, got ${vCode.length}`);
+    assert.equal(VerifyCodeSchema.safeParse(vCode).success, true);
+    // Legacy 12-char verify codes remain valid
+    assert.equal(VerifyCodeSchema.safeParse("ABC123DEF456").success, true);
+  });
+
+  it("enforces 2 cm minimum QR size, stamps serial beside QR without overlapping the name area, and stays under 300 KB", async () => {
+    assert.ok(ptToCm(MIN_QR_SIZE_PT) >= 2.0, "MIN_QR_SIZE_PT must be >= 2.0 cm");
+    assert.equal(clampQrSizePt(20), MIN_QR_SIZE_PT);
+
+    const serial = generateCertificateSerial();
+    const verifyCode = generateVerifyCode();
+
+    for (const pos of [
+      "bottom-right",
+      "bottom-left",
+      "top-right",
+      "top-left",
+    ] as const) {
+      const detailed = await generateCertificateDetailed({
+        templateBytes,
+        config: makeConfig({
+          showQr: true,
+          qrPosition: pos,
+          qrSizePt: 20, // should clamp up to MIN_QR_SIZE_PT (2 cm)
+          verifyBaseUrl: "https://cert-saas.vercel.app",
+        }),
+        fullName: "Areeba Khan",
+        verifyCode,
+        serialNumber: serial,
+      });
+
+      assert.equal(detailed.qrStamped, true);
+      assert.ok(detailed.qrBoxPt, `Expected qrBoxPt for ${pos}`);
+      assert.ok(
+        detailed.qrBoxPt.height >= MIN_QR_SIZE_PT,
+        `QR height must be >= 2 cm (${MIN_QR_SIZE_PT} pt)`,
+      );
+      assert.equal(
+        rectsOverlapPt(detailed.nameBoxPt, detailed.qrBoxPt),
+        false,
+        `QR+serial box in ${pos} must not overlap the name area`,
+      );
+      assert.ok(
+        detailed.pdfBytes.byteLength < 300 * 1024,
+        `PDF with QR + serial must stay under 300 KB (got ${detailed.pdfBytes.byteLength} bytes)`,
+      );
+    }
   });
 });

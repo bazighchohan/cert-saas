@@ -130,6 +130,11 @@ export interface CertificateTypeRow {
   nameColor: string;
   nameAlign: "left" | "center" | "right";
   maxNameWidth: number;
+  showQr: boolean;
+  qrPosition: "bottom-right" | "bottom-left" | "top-right" | "top-left" | "custom";
+  qrSizePt: number;
+  qrXPt: number | null;
+  qrYPt: number | null;
   updatedAt: string;
 }
 
@@ -544,6 +549,17 @@ function mapCertificateTypeRow(row: Record<string, unknown>): CertificateTypeRow
       | "center"
       | "right",
     maxNameWidth: rawMaxW <= 1 ? Number((wRef * rawMaxW).toFixed(2)) : rawMaxW,
+    showQr: row.show_qr !== undefined ? Boolean(row.show_qr) : true,
+    qrPosition:
+      row.qr_position === "bottom-left" ||
+      row.qr_position === "top-right" ||
+      row.qr_position === "top-left" ||
+      row.qr_position === "custom"
+        ? row.qr_position
+        : "bottom-right",
+    qrSizePt: Math.max(57, Math.min(180, Number(row.qr_size ?? 64))),
+    qrXPt: row.qr_x != null ? Number(row.qr_x) : null,
+    qrYPt: row.qr_y != null ? Number(row.qr_y) : null,
     updatedAt: (row.updated_at as string) ?? (row.created_at as string),
   };
 }

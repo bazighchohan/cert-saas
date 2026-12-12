@@ -127,19 +127,22 @@ export async function POST(
         ? process.env.NEXT_PUBLIC_APP_URL.trim()
         : req.nextUrl.origin;
 
-    const showQr = Boolean(
-      (eventRow as Record<string, unknown> | null)?.show_qr ?? false,
-    );
-    const qrPosition = (((eventRow as Record<string, unknown> | null)
-      ?.qr_position as QrPosition | undefined) ?? "bottom-right");
-    const qrSizePt = Number(
-      (eventRow as Record<string, unknown> | null)?.qr_size ?? 54,
-    );
+    const showQr =
+      typeof body.showQr === "boolean"
+        ? body.showQr
+        : certType.show_qr !== undefined
+          ? Boolean(certType.show_qr)
+          : true;
+    const qrPosition = (body.qrPosition ??
+      (certType.qr_position as QrPosition | undefined) ??
+      "bottom-right") as QrPosition;
+    const qrSizePt = Number(body.qrSizePt ?? certType.qr_size ?? 64);
 
     const rendered = await generateCertificateDetailed({
       templateBytes,
       fullName: sampleName,
-      verifyCode: "TESTVERIFY01",
+      verifyCode: "TESTVERIFY000001",
+      serialNumber: "CERT-7K3M-9QXA",
       config: {
         certificateType: mergedRow,
         orgName: org.name,
@@ -147,6 +150,8 @@ export async function POST(
         showQr,
         qrPosition,
         qrSizePt,
+        qrXPt: body.qrXPt ?? (certType.qr_x != null ? Number(certType.qr_x) : null),
+        qrYPt: body.qrYPt ?? (certType.qr_y != null ? Number(certType.qr_y) : null),
         verifyBaseUrl: appUrl,
       },
     });

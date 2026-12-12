@@ -37,6 +37,16 @@ export interface CertificateTypePositioningRow {
   nameColor?: string;
   name_align?: "left" | "center" | "right" | string;
   nameAlign?: "left" | "center" | "right";
+  show_qr?: boolean;
+  showQr?: boolean;
+  qr_position?: QrPosition | string | null;
+  qrPosition?: QrPosition | null;
+  qr_x?: number | string | null;
+  qrXPt?: number | null;
+  qr_y?: number | string | null;
+  qrYPt?: number | null;
+  qr_size?: number | string | null;
+  qrSizePt?: number | null;
 }
 
 export interface CertificateGenerationConfig {
@@ -65,6 +75,7 @@ export interface GenerateCertificateInput {
   config: CertificateGenerationConfig;
   fullName: string;
   verifyCode?: string | null;
+  serialNumber?: string | null;
 }
 
 export interface GenerateCertificateDetailedResult {
@@ -75,6 +86,8 @@ export interface GenerateCertificateDetailedResult {
   textWidthPt: number;
   textDrawXPt: number;
   baselineYPt: number;
+  nameBoxPt: { x: number; y: number; width: number; height: number };
+  qrBoxPt: { x: number; y: number; width: number; height: number } | null;
   missingChars: string[];
   qrStamped: boolean;
 }

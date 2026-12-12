@@ -188,7 +188,7 @@ export async function POST(
   const { data: certRecord, error: fetchErr } = await admin
     .from("attendee_certificates")
     .select(
-      "id, download_count, verify_code, attendees!inner(id, identifier, full_name), certificate_types!inner(*)",
+      "id, download_count, verify_code, serial_number, attendees!inner(id, identifier, full_name), certificate_types!inner(*)",
     )
     .eq("id", attendeeCertificateId)
     .eq("org_id", event.orgId)
@@ -373,17 +373,31 @@ export async function POST(
         ? process.env.NEXT_PUBLIC_APP_URL.trim()
         : req.nextUrl.origin;
 
+    const ctShowQr =
+      ctRel.show_qr !== undefined ? Boolean(ctRel.show_qr) : event.showQr;
+    const ctQrPosition =
+      (ctRel.qr_position as "bottom-right" | "bottom-left" | "top-right" | "top-left" | "custom" | undefined) ??
+      event.qrPosition;
+    const ctQrSizePt =
+      ctRel.qr_size != null ? Number(ctRel.qr_size) : event.qrSizePt;
+
     const pdfBytes = await generateCertificate({
       templateBytes,
       fullName: String(attRel.full_name ?? ""),
       verifyCode,
+      serialNumber:
+        typeof certRecord.serial_number === "string"
+          ? certRecord.serial_number
+          : null,
       config: {
         certificateType: ctRel,
         orgName: event.orgName,
         eventTitle: event.title,
-        showQr: event.showQr,
-        qrPosition: event.qrPosition,
-        qrSizePt: event.qrSizePt,
+        showQr: ctShowQr,
+        qrPosition: ctQrPosition,
+        qrSizePt: ctQrSizePt,
+        qrXPt: ctRel.qr_x != null ? Number(ctRel.qr_x) : null,
+        qrYPt: ctRel.qr_y != null ? Number(ctRel.qr_y) : null,
         verifyBaseUrl: appUrl,
       },
     });

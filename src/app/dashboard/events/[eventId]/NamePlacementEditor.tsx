@@ -10,6 +10,14 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, useToast } from "@/components/ui";
+import {
+  computeQrStampLayout,
+  MAX_QR_SIZE_PT,
+  MIN_QR_SIZE_PT,
+  ptToCm,
+  rectsOverlapPt,
+} from "@/lib/certificates/serial";
+import type { QrPosition } from "@/lib/certificates/types";
 import type { CertificateTypeRow } from "@/lib/dashboard-data";
 import {
   CURATED_FONTS,
@@ -96,6 +104,11 @@ export default function NamePlacementEditor({
   const [nameAlign, setNameAlign] = useState<"left" | "center" | "right">(
     certType.nameAlign,
   );
+  const [showQr, setShowQr] = useState<boolean>(certType.showQr);
+  const [qrPosition, setQrPosition] = useState<QrPosition>(certType.qrPosition);
+  const [qrSizePt, setQrSizePt] = useState<number>(
+    Math.max(MIN_QR_SIZE_PT, certType.qrSizePt),
+  );
 
   // Sample name & zoom state
   const [sampleName, setSampleName] = useState<string>(
@@ -118,7 +131,7 @@ export default function NamePlacementEditor({
   const loadedFontsRef = useRef<Set<string>>(new Set());
 
   // Sync state during render if user switches to a different certType or after page dimension change
-  const certSyncKey = `${certType.id}:${certType.nameX}:${certType.nameY}:${certType.maxNameWidth}:${certType.nameFont}:${certType.nameBold}:${certType.nameSize}:${certType.nameColor}:${certType.nameAlign}`;
+  const certSyncKey = `${certType.id}:${certType.nameX}:${certType.nameY}:${certType.maxNameWidth}:${certType.nameFont}:${certType.nameBold}:${certType.nameSize}:${certType.nameColor}:${certType.nameAlign}:${certType.showQr}:${certType.qrPosition}:${certType.qrSizePt}`;
   const [prevCertSyncKey, setPrevCertSyncKey] = useState<string>(certSyncKey);
   if (prevCertSyncKey !== certSyncKey) {
     setPrevCertSyncKey(certSyncKey);
@@ -130,6 +143,9 @@ export default function NamePlacementEditor({
     setNameSizePt(certType.nameSize);
     setNameColor(certType.nameColor);
     setNameAlign(certType.nameAlign);
+    setShowQr(certType.showQr);
+    setQrPosition(certType.qrPosition);
+    setQrSizePt(Math.max(MIN_QR_SIZE_PT, certType.qrSizePt));
   }
 
   // Measure container width so "Fit" zoom scales smoothly on desktop & mobile
@@ -441,12 +457,88 @@ export default function NamePlacementEditor({
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
+    // 6. Live QR + Human-Readable Serial preview (per certificate type)
+    if (showQr) {
+      const qrLayout = computeQrStampLayout({
+        pageWidthPt,
+        pageHeightPt,
+        position: qrPosition,
+        qrSizePt,
+        hasSideLabel: true,
+      });
+      const nameRectPt = {
+        x: boxLeftPt,
+        y: baselineYPt - effectiveFontSizePt * 0.25,
+        width: maxNameWidthPt,
+        height: effectiveFontSizePt * 1.25,
+      };
+      const overlapsName = rectsOverlapPt(nameRectPt, qrLayout.card);
+
+      const cardTopLeft = pdfPointToScreenPx(
+        qrLayout.card.x,
+        qrLayout.card.y + qrLayout.card.height,
+        pageHeightPt,
+        scale,
+      );
+      const cardWPx = qrLayout.card.width * scale;
+      const cardHPx = qrLayout.card.height * scale;
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.fillRect(cardTopLeft.xPx, cardTopLeft.yPx, cardWPx, cardHPx);
+      ctx.strokeStyle = overlapsName ? "#DC2626" : "#CBD5E1";
+      ctx.lineWidth = overlapsName ? 2 : 1;
+      ctx.strokeRect(cardTopLeft.xPx, cardTopLeft.yPx, cardWPx, cardHPx);
+
+      const qrTopLeft = pdfPointToScreenPx(
+        qrLayout.qr.x,
+        qrLayout.qr.y + qrLayout.qr.height,
+        pageHeightPt,
+        scale,
+      );
+      const qrPx = qrLayout.qr.width * scale;
+      ctx.fillStyle = "#0F172A";
+      const cellPx = qrPx / 7;
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          const isFinder =
+            (r < 3 && c < 3) || (r < 3 && c > 3) || (r > 3 && c < 3);
+          const isData = (r + c) % 2 === 0 && r > 2 && c > 2;
+          if (isFinder || isData) {
+            ctx.fillRect(
+              qrTopLeft.xPx + c * cellPx,
+              qrTopLeft.yPx + r * cellPx,
+              cellPx * 0.88,
+              cellPx * 0.88,
+            );
+          }
+        }
+      }
+
+      const textX = qrLayout.textColumnX * scale;
+      const midY = cardTopLeft.yPx + cardHPx / 2;
+      ctx.fillStyle = "#64748B";
+      ctx.font = `bold ${Math.max(7, 5.5 * scale)}px sans-serif`;
+      ctx.textBaseline = "middle";
+      ctx.fillText("SERIAL NO.", textX, midY - 10 * scale);
+      ctx.fillStyle = "#0F172A";
+      ctx.font = `bold ${Math.max(8, 7.2 * scale)}px monospace`;
+      ctx.fillText("CERT-7K3M-9QXA", textX, midY);
+      ctx.fillStyle = overlapsName ? "#DC2626" : "#64748B";
+      ctx.font = `${Math.max(7, 5.5 * scale)}px sans-serif`;
+      ctx.fillText(
+        overlapsName ? "Overlaps name!" : "Scan QR to verify",
+        textX,
+        midY + 10 * scale,
+      );
+    }
+
     ctx.restore();
   }, [
     canvasWidthPx,
     canvasHeightPx,
     computedPlacement,
     maxNameWidthPt,
+    pageWidthPt,
     pageHeightPt,
     scale,
     selectedFontDef.category,
@@ -455,6 +547,9 @@ export default function NamePlacementEditor({
     sampleName,
     nameXPt,
     nameYPt,
+    showQr,
+    qrPosition,
+    qrSizePt,
   ]);
 
   // Pointer interaction: drag box to move, drag side handles to resize max width, or click anywhere to place
@@ -624,6 +719,9 @@ export default function NamePlacementEditor({
         nameSizePt,
         nameColor,
         nameAlign,
+        showQr,
+        qrPosition,
+        qrSizePt,
       });
 
       if (res.error) {
@@ -662,6 +760,9 @@ export default function NamePlacementEditor({
             nameColor,
             nameAlign,
             pageIndex: certType.pageIndex,
+            showQr,
+            qrPosition,
+            qrSizePt,
           }),
         },
       );
@@ -1033,6 +1134,88 @@ export default function NamePlacementEditor({
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* 6. Per-Certificate-Type QR & Serial Stamp Settings */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-slate-900">
+                  QR Code &amp; Serial Stamp
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Shows unique serial (e.g. CERT-7K3M-9QXA) beside QR
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={showQr}
+                onChange={(e) => setShowQr(e.target.checked)}
+                aria-label="Enable QR and serial stamp"
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+            </div>
+
+            {showQr && (
+              <>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Corner Position
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: "bottom-right", label: "Bottom-Right" },
+                        { id: "bottom-left", label: "Bottom-Left" },
+                        { id: "top-right", label: "Top-Right" },
+                        { id: "top-left", label: "Top-Left" },
+                      ] as const
+                    ).map((corner) => (
+                      <button
+                        key={corner.id}
+                        type="button"
+                        onClick={() => setQrPosition(corner.id)}
+                        className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                          qrPosition === corner.id
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        {corner.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between text-xs">
+                    <label
+                      htmlFor={`qr-size-${certType.id}`}
+                      className="font-semibold text-slate-700"
+                    >
+                      QR Size (min 2.0 cm)
+                    </label>
+                    <span className="font-mono font-bold text-indigo-700">
+                      {ptToCm(qrSizePt)} cm ({Math.round(qrSizePt)} pt)
+                    </span>
+                  </div>
+                  <input
+                    id={`qr-size-${certType.id}`}
+                    type="range"
+                    min={MIN_QR_SIZE_PT}
+                    max={Math.min(140, MAX_QR_SIZE_PT)}
+                    step={1}
+                    value={qrSizePt}
+                    onChange={(e) =>
+                      setQrSizePt(
+                        Math.max(MIN_QR_SIZE_PT, Number(e.target.value) || 64),
+                      )
+                    }
+                    className="mt-1.5 w-full accent-indigo-600"
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           {/* 6. Exact PDF-point coordinates (bottom-left origin) */}

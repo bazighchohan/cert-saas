@@ -418,6 +418,11 @@ export interface SaveNamePlacementInput {
   nameSizePt: number;
   nameColor: string;
   nameAlign: "left" | "center" | "right";
+  showQr?: boolean;
+  qrPosition?: "bottom-right" | "bottom-left" | "top-right" | "top-left" | "custom";
+  qrSizePt?: number;
+  qrXPt?: number | null;
+  qrYPt?: number | null;
 }
 
 /**
@@ -474,6 +479,23 @@ export async function saveNamePlacementAction(
     return { error: "Certificate type not found.", code: "NOT_FOUND" };
   }
 
+  const qrUpdate: Record<string, unknown> = {};
+  if (placeParsed.data.showQr !== undefined) {
+    qrUpdate.show_qr = placeParsed.data.showQr;
+  }
+  if (placeParsed.data.qrPosition !== undefined) {
+    qrUpdate.qr_position = placeParsed.data.qrPosition;
+  }
+  if (placeParsed.data.qrSizePt !== undefined) {
+    qrUpdate.qr_size = Number(placeParsed.data.qrSizePt.toFixed(2));
+  }
+  if (placeParsed.data.qrXPt !== undefined) {
+    qrUpdate.qr_x = placeParsed.data.qrXPt;
+  }
+  if (placeParsed.data.qrYPt !== undefined) {
+    qrUpdate.qr_y = placeParsed.data.qrYPt;
+  }
+
   const { error: updateErr } = await supabase
     .from("certificate_types")
     .update({
@@ -485,6 +507,7 @@ export async function saveNamePlacementAction(
       name_size: nameSizePt,
       name_color: input.nameColor.toUpperCase(),
       name_align: input.nameAlign,
+      ...qrUpdate,
     })
     .eq("id", input.certTypeId)
     .eq("event_id", input.eventId)

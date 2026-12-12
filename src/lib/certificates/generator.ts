@@ -12,7 +12,9 @@ import {
   type CertificateTypePositioningRow,
   type GenerateCertificateDetailedResult,
   type GenerateCertificateInput,
+  type QrPosition,
 } from "./types";
+import { clampQrSizePt, type RectPt } from "./serial";
 
 export function hexToRgbNormalized(hex: string | undefined | null): [number, number, number] {
   const clean = (hex ?? "").trim().replace(/^#/, "");
@@ -142,6 +144,7 @@ export async function generateCertificateDetailed({
   config,
   fullName,
   verifyCode,
+  serialNumber,
 }: GenerateCertificateInput): Promise<GenerateCertificateDetailedResult> {
   if (!templateBytes || templateBytes.byteLength === 0) {
     throw new CertificateValidationError("Template bytes must not be empty.");
@@ -235,21 +238,61 @@ export async function generateCertificateDetailed({
     color: rgb(r, g, b),
   });
 
-  // 4. Optional QR + short verify code stamp controlled by event setting `show_qr`
+  // 4. Optional QR + human-readable serial stamp controlled by certificate_types QR settings
+  //    (with fallback to config.showQr for callers/tests passing event-level overrides)
+  const ct = config.certificateType;
+  const resolvedShowQr =
+    config.showQr !== undefined
+      ? Boolean(config.showQr)
+      : ct.showQr !== undefined
+        ? Boolean(ct.showQr)
+        : ct.show_qr !== undefined
+          ? Boolean(ct.show_qr)
+          : false;
+  const rawPos = String(
+    config.qrPosition ?? ct.qrPosition ?? ct.qr_position ?? "bottom-right",
+  );
+  const resolvedQrPosition: QrPosition =
+    rawPos === "bottom-left" ||
+    rawPos === "top-right" ||
+    rawPos === "top-left" ||
+    rawPos === "custom"
+      ? rawPos
+      : "bottom-right";
+  const resolvedQrSizePt = clampQrSizePt(
+    config.qrSizePt ??
+      (ct.qrSizePt ?? (ct.qr_size != null ? Number(ct.qr_size) : undefined)),
+  );
+  const resolvedQrXPt =
+    config.qrXPt ??
+    (ct.qrXPt ?? (ct.qr_x != null ? Number(ct.qr_x) : null));
+  const resolvedQrYPt =
+    config.qrYPt ??
+    (ct.qrYPt ?? (ct.qr_y != null ? Number(ct.qr_y) : null));
+
   const trimmedVerifyCode = verifyCode?.trim() ?? "";
-  const shouldStampQr = Boolean(config.showQr && trimmedVerifyCode);
+  const shouldStampQr = Boolean(resolvedShowQr && trimmedVerifyCode);
+  let qrBoxPt: RectPt | null = null;
   if (shouldStampQr) {
-    await stampVerificationQr({
+    qrBoxPt = await stampVerificationQr({
       pdf,
       page,
       verifyCode: trimmedVerifyCode,
+      serialNumber,
       verifyBaseUrl: config.verifyBaseUrl,
-      position: config.qrPosition ?? "bottom-right",
-      customXPt: config.qrXPt,
-      customYPt: config.qrYPt,
-      qrSizePt: config.qrSizePt ?? 54,
+      position: resolvedQrPosition,
+      customXPt: resolvedQrXPt,
+      customYPt: resolvedQrYPt,
+      qrSizePt: resolvedQrSizePt,
     });
   }
+
+  const nameBoxPt: RectPt = {
+    x: Number(computed.textDrawXPt.toFixed(2)),
+    y: Number((computed.baselineYPt - computed.effectiveFontSizePt * 0.25).toFixed(2)),
+    width: Number(computed.textWidthPt.toFixed(2)),
+    height: Number((computed.effectiveFontSizePt * 1.25).toFixed(2)),
+  };
 
   // 5. Embed PDF metadata (Title, Author = org name, Subject = event title)
   const titleParts = [
@@ -277,6 +320,8 @@ export async function generateCertificateDetailed({
     textWidthPt: Number(computed.textWidthPt.toFixed(2)),
     textDrawXPt: Number(computed.textDrawXPt.toFixed(2)),
     baselineYPt: Number(computed.baselineYPt.toFixed(2)),
+    nameBoxPt,
+    qrBoxPt,
     missingChars: glyphCheck.missingChars,
     qrStamped: shouldStampQr,
   };

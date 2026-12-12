@@ -221,6 +221,13 @@ export const SaveNamePlacementSchema = z.object({
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/, "Color must be a 6-digit hex code."),
   nameAlign: z.enum(["left", "center", "right"]),
+  showQr: z.boolean().optional(),
+  qrPosition: z
+    .enum(["bottom-right", "bottom-left", "top-right", "top-left", "custom"])
+    .optional(),
+  qrSizePt: z.number().finite().min(57).max(180).optional(),
+  qrXPt: z.number().finite().min(0).max(10_000).nullable().optional(),
+  qrYPt: z.number().finite().min(0).max(10_000).nullable().optional(),
 });
 
 export const TestPdfBodySchema = z.object({
@@ -237,6 +244,13 @@ export const TestPdfBodySchema = z.object({
     .regex(/^#[0-9A-Fa-f]{6}$/)
     .optional(),
   nameAlign: z.enum(["left", "center", "right"]).optional(),
+  showQr: z.boolean().optional(),
+  qrPosition: z
+    .enum(["bottom-right", "bottom-left", "top-right", "top-left", "custom"])
+    .optional(),
+  qrSizePt: z.number().finite().min(57).max(180).optional(),
+  qrXPt: z.number().finite().min(0).max(10_000).nullable().optional(),
+  qrYPt: z.number().finite().min(0).max(10_000).nullable().optional(),
 });
 
 // -----------------------------------------------------------------------------
