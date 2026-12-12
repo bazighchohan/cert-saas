@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublicEventPageState } from "@/lib/public-event";
 import PublicEventPortalClient from "./PublicEventPortalClient";
@@ -150,12 +151,12 @@ export default async function PublicEventPage({
               <p className="font-bold text-indigo-900">
                 ✨ Interactive Sample Event — Try entering:
               </p>
-              <a
+              <Link
                 href="/"
                 className="font-semibold text-indigo-700 underline hover:text-indigo-900"
               >
                 ← Back to CertSaaS Home
-              </a>
+              </Link>
             </div>
             <ul className="mt-2 space-y-1 text-slate-700">
               <li>

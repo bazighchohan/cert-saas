@@ -17,6 +17,34 @@ let redisClient: Redis | null | undefined;
 let warnedMissingRedis = false;
 const upstashLimiterCache = new Map<string, Ratelimit>();
 
+function warnIfMissingDistributedRateLimitInProd() {
+  if (warnedMissingRedis || process.env.NODE_ENV !== "production") {
+    return;
+  }
+  const hasUpstash = Boolean(
+    process.env.UPSTASH_REDIS_REST_URL?.trim() &&
+      process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
+  );
+  const hasKv = Boolean(
+    process.env.KV_REST_API_URL?.trim() &&
+      process.env.KV_REST_API_TOKEN?.trim(),
+  );
+  if (!hasUpstash && !hasKv) {
+    warnedMissingRedis = true;
+    console.error(
+      "================================================================================\n" +
+        "[rate-limit] CRITICAL STARTUP WARNING: KV_REST_API_URL (and UPSTASH_REDIS_REST_URL)\n" +
+        "is NOT configured in production! Distributed rate limiting is DISABLED and\n" +
+        "falling back to per-instance in-memory tracking, which is ineffective on serverless.\n" +
+        "Set KV_REST_API_URL + KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_URL + TOKEN).\n" +
+        "================================================================================",
+    );
+  }
+}
+
+// Emit loud warning immediately at module startup in production
+warnIfMissingDistributedRateLimitInProd();
+
 function getDistributedRedis(): Redis | null {
   if (redisClient !== undefined) {
     return redisClient;
@@ -34,12 +62,7 @@ function getDistributedRedis(): Redis | null {
     return redisClient;
   }
 
-  if (process.env.NODE_ENV === "production" && !warnedMissingRedis) {
-    warnedMissingRedis = true;
-    console.warn(
-      "[rate-limit] UPSTASH_REDIS_REST_URL / KV_REST_API_URL not set; falling back to per-instance memory limiter.",
-    );
-  }
+  warnIfMissingDistributedRateLimitInProd();
 
   redisClient = null;
   return null;

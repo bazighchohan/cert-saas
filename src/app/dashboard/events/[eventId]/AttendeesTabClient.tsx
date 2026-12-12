@@ -118,15 +118,10 @@ export default function AttendeesTabClient({
     null,
   );
 
-  // Keep bulkTypeId valid when certificateTypes change
-  useEffect(() => {
-    if (
-      certificateTypes.length > 0 &&
-      !certificateTypes.some((t) => t.id === bulkTypeId)
-    ) {
-      setBulkTypeId(certificateTypes[0].id);
-    }
-  }, [certificateTypes, bulkTypeId]);
+  // Derive a valid bulkTypeId whenever certificateTypes change
+  const effectiveBulkTypeId = certificateTypes.some((t) => t.id === bulkTypeId)
+    ? bulkTypeId
+    : (certificateTypes[0]?.id ?? "");
 
   // Debounce search input -> reset to page 1
   useEffect(() => {
@@ -181,7 +176,15 @@ export default function AttendeesTabClient({
   }, [eventId, page, sortBy, sortDir, debouncedSearch, sourceFilter]);
 
   useEffect(() => {
-    void fetchAttendees();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void fetchAttendees();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchAttendees]);
 
   // Selection helpers
@@ -393,14 +396,14 @@ export default function AttendeesTabClient({
 
   // Bulk assign / unassign
   async function handleBulkCertificateType(assigned: boolean) {
-    if (!bulkTypeId || selectedIds.size === 0) return;
+    if (!effectiveBulkTypeId || selectedIds.size === 0) return;
 
     setBulkAssigning(true);
     try {
       const res = await bulkSetCertificateTypeAction({
         eventId,
         attendeeIds: Array.from(selectedIds),
-        certificateTypeId: bulkTypeId,
+        certificateTypeId: effectiveBulkTypeId,
         assigned,
       });
 
@@ -409,7 +412,7 @@ export default function AttendeesTabClient({
         return;
       }
 
-      const targetType = certificateTypes.find((t) => t.id === bulkTypeId);
+      const targetType = certificateTypes.find((t) => t.id === effectiveBulkTypeId);
       showToast(
         assigned
           ? `Assigned "${targetType?.label ?? "certificate"}" to ${res.affectedCount ?? 0} attendee(s).`
@@ -770,7 +773,7 @@ export default function AttendeesTabClient({
             {certificateTypes.length > 0 && (
               <>
                 <select
-                  value={bulkTypeId}
+                  value={effectiveBulkTypeId}
                   onChange={(e) => setBulkTypeId(e.target.value)}
                   disabled={bulkAssigning}
                   aria-label="Select certificate type for bulk assignment"

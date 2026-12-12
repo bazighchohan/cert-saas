@@ -2,10 +2,7 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentOrg, getCurrentUser } from "@/lib/auth";
-import {
-  computeDownloadsAnalytics,
-  type DownloadStatusFilter,
-} from "@/lib/downloads-analytics";
+import { computeDownloadsAnalytics } from "@/lib/downloads-analytics";
 import { fetchEventDownloadsDataset } from "@/lib/downloads-data";
 import { DownloadsQuerySchema, UuidSchema } from "@/lib/schemas";
 import { createSupabaseServerClient } from "@/lib/supabase/server";

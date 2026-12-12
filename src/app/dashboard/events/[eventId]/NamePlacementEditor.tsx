@@ -117,8 +117,11 @@ export default function NamePlacementEditor({
   const dragRef = useRef<DragMode>({ kind: "none" });
   const loadedFontsRef = useRef<Set<string>>(new Set());
 
-  // Sync state if user switches to a different certType or after page dimension change
-  useEffect(() => {
+  // Sync state during render if user switches to a different certType or after page dimension change
+  const certSyncKey = `${certType.id}:${certType.nameX}:${certType.nameY}:${certType.maxNameWidth}:${certType.nameFont}:${certType.nameBold}:${certType.nameSize}:${certType.nameColor}:${certType.nameAlign}`;
+  const [prevCertSyncKey, setPrevCertSyncKey] = useState<string>(certSyncKey);
+  if (prevCertSyncKey !== certSyncKey) {
+    setPrevCertSyncKey(certSyncKey);
     setNameXPt(certType.nameX);
     setNameYPt(certType.nameY);
     setMaxNameWidthPt(certType.maxNameWidth);
@@ -127,17 +130,7 @@ export default function NamePlacementEditor({
     setNameSizePt(certType.nameSize);
     setNameColor(certType.nameColor);
     setNameAlign(certType.nameAlign);
-  }, [
-    certType.id,
-    certType.nameX,
-    certType.nameY,
-    certType.maxNameWidth,
-    certType.nameFont,
-    certType.nameBold,
-    certType.nameSize,
-    certType.nameColor,
-    certType.nameAlign,
-  ]);
+  }
 
   // Measure container width so "Fit" zoom scales smoothly on desktop & mobile
   useEffect(() => {

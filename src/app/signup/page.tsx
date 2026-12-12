@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentOrgResult, getCurrentUser } from "@/lib/auth";
 import {
+  getCookieSigningSecret,
   parsePlanSelectionFromParams,
   PLAN_SELECTION_COOKIE_NAME,
   verifyPlanSelectionCookie,
@@ -20,14 +21,6 @@ export const metadata: Metadata = {
   description:
     "Create your organization account, choose an event certificate package, and issue verified digital certificates online.",
 };
-
-function getCookieSecret(): string {
-  return (
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    "cert-saas-plan-cookie-fallback-secret"
-  );
-}
 
 export default async function SignupPage({
   searchParams,
@@ -68,15 +61,17 @@ export default async function SignupPage({
     presets,
   );
 
+  const cookieSecret = getCookieSigningSecret();
   const rawCookie = cookieStore.get(PLAN_SELECTION_COOKIE_NAME)?.value;
-  const choiceFromCookie = !choiceFromQuery
-    ? verifyPlanSelectionCookie(
-        rawCookie,
-        getCookieSecret(),
-        pricingConfig,
-        presets,
-      )
-    : null;
+  const choiceFromCookie =
+    !choiceFromQuery && cookieSecret
+      ? verifyPlanSelectionCookie(
+          rawCookie,
+          cookieSecret,
+          pricingConfig,
+          presets,
+        )
+      : null;
 
   const resolvedChoice = choiceFromQuery ?? choiceFromCookie;
 

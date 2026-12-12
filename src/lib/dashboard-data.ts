@@ -19,7 +19,6 @@ import {
   getPaymentSettings,
   type PaymentSettingsData,
 } from "@/lib/payment-settings";
-import { getSupabaseAdmin } from "@/lib/supabase";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type PaymentMethod =

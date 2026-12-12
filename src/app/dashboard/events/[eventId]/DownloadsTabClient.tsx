@@ -153,7 +153,15 @@ export default function DownloadsTabClient({
   }, [eventId, statusFilter, certTypeIdFilter, debouncedSearch, page]);
 
   useEffect(() => {
-    void fetchAnalytics();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        void fetchAnalytics();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchAnalytics]);
 
   function buildExportHref(

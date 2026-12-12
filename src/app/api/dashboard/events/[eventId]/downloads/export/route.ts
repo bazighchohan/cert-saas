@@ -6,7 +6,6 @@ import {
   buildDownloadsExportCsv,
   buildDownloadsExportXlsx,
   computeDownloadsAnalytics,
-  type DownloadStatusFilter,
 } from "@/lib/downloads-analytics";
 import { fetchEventDownloadsDataset } from "@/lib/downloads-data";
 import { DownloadsExportQuerySchema, UuidSchema } from "@/lib/schemas";

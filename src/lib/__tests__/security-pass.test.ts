@@ -3,6 +3,16 @@ import { describe, it } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  getCookieSigningSecret,
+  signPlanSelectionCookie,
+  verifyPlanSelectionCookie,
+} from "../plan-selection-cookie";
+import {
+  attachPricesToPresets,
+  DEFAULT_PLAN_PRESETS,
+  DEFAULT_PRICING_CONFIG,
+} from "../pricing";
+import {
   AddAttendeeInputSchema,
   EventSlugParamSchema,
   ImportPreviewBodySchema,
@@ -231,8 +241,9 @@ describe("Safe client error sanitization & Storage privacy/TTL guards", () => {
     );
   });
 
-  it("verifies retired unscoped legacy routes no longer import getSupabaseAdmin", () => {
-    const retiredRoutes = [
+  it("verifies /api/preview and retired unscoped legacy routes have been deleted", () => {
+    const removedRoutes = [
+      "src/app/api/preview/route.ts",
       "src/app/api/certificate/route.ts",
       "src/app/api/admin/attendees/route.ts",
       "src/app/api/admin/attendees/[id]/route.ts",
@@ -247,16 +258,56 @@ describe("Safe client error sanitization & Storage privacy/TTL guards", () => {
       "src/app/api/admin/upload/confirm/route.ts",
     ];
 
-    for (const relPath of retiredRoutes) {
-      const src = fs.readFileSync(path.join(process.cwd(), relPath), "utf8");
-      assert.ok(
-        !src.includes("getSupabaseAdmin"),
-        `Expected retired route ${relPath} not to call getSupabaseAdmin`,
-      );
-      assert.ok(
-        src.includes("retiredLegacyEndpointResponse"),
-        `Expected retired route ${relPath} to return retiredLegacyEndpointResponse()`,
+    for (const relPath of removedRoutes) {
+      assert.equal(
+        fs.existsSync(path.join(process.cwd(), relPath)),
+        false,
+        `Expected legacy route ${relPath} to be deleted`,
       );
     }
+
+    assert.equal(
+      fs.existsSync(path.join(process.cwd(), "src/app/api/admin/logout/route.ts")),
+      true,
+      "Expected /api/admin/logout/route.ts to remain",
+    );
+  });
+
+  it("fails closed when COOKIE_SIGNING_SECRET is missing (never falls back to Supabase keys)", () => {
+    assert.equal(
+      getCookieSigningSecret({
+        SUPABASE_SERVICE_ROLE_KEY: "service-role-secret-value",
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon-key-value",
+      }),
+      null,
+    );
+    assert.equal(
+      getCookieSigningSecret({ COOKIE_SIGNING_SECRET: "   " }),
+      null,
+    );
+    assert.equal(
+      getCookieSigningSecret({ COOKIE_SIGNING_SECRET: "dedicated-cookie-secret" }),
+      "dedicated-cookie-secret",
+    );
+
+    const presets = attachPricesToPresets(DEFAULT_PLAN_PRESETS, DEFAULT_PRICING_CONFIG);
+    const choice = {
+      selectionType: "preset" as const,
+      planId: presets[0]!.id,
+      events: presets[0]!.eventsIncluded,
+      certsPerEvent: presets[0]!.certsPerEvent,
+      months: presets[0]!.months,
+    };
+
+    assert.throws(() => signPlanSelectionCookie(choice, ""), /COOKIE_SIGNING_SECRET/i);
+    const validCookie = signPlanSelectionCookie(choice, "dedicated-cookie-secret");
+    assert.equal(
+      verifyPlanSelectionCookie(validCookie, null, DEFAULT_PRICING_CONFIG, presets),
+      null,
+    );
+    assert.equal(
+      verifyPlanSelectionCookie(validCookie, "", DEFAULT_PRICING_CONFIG, presets),
+      null,
+    );
   });
 });
