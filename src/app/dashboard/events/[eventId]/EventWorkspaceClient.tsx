@@ -21,12 +21,14 @@ import { formatExpiryCountdown } from "@/lib/pricing";
 import AttendeesTabClient from "./AttendeesTabClient";
 import DownloadsTabClient from "./DownloadsTabClient";
 import TemplateTabClient from "./TemplateTabClient";
+import VerificationsTabClient from "./VerificationsTabClient";
 
 export type EventTab =
   | "overview"
   | "template"
   | "attendees"
   | "downloads"
+  | "verifications"
   | "settings";
 
 const TABS: Array<{ id: EventTab; label: string; icon: string }> = [
@@ -34,6 +36,7 @@ const TABS: Array<{ id: EventTab; label: string; icon: string }> = [
   { id: "template", label: "Template", icon: "🎨" },
   { id: "attendees", label: "Attendees", icon: "👥" },
   { id: "downloads", label: "Downloads", icon: "📥" },
+  { id: "verifications", label: "Verifications", icon: "🛡️" },
   { id: "settings", label: "Settings", icon: "⚙️" },
 ];
 
@@ -566,7 +569,15 @@ export default function EventWorkspaceClient({
         />
       )}
 
-      {/* 5. SETTINGS TAB */}
+      {/* 5. VERIFICATIONS TAB */}
+      {activeTab === "verifications" && (
+        <VerificationsTabClient
+          eventId={event.id}
+          identifierLabel={event.identifierLabel}
+        />
+      )}
+
+      {/* 6. SETTINGS TAB */}
       {activeTab === "settings" && (
         <div className="space-y-8">
           <form onSubmit={handleSaveSettings} className="space-y-6">

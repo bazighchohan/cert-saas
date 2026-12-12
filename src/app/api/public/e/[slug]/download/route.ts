@@ -188,7 +188,7 @@ export async function POST(
   const { data: certRecord, error: fetchErr } = await admin
     .from("attendee_certificates")
     .select(
-      "id, download_count, verify_code, serial_number, attendees!inner(id, identifier, full_name), certificate_types!inner(*)",
+      "id, download_count, verify_code, serial_number, revoked_at, attendees!inner(id, identifier, full_name), certificate_types!inner(*)",
     )
     .eq("id", attendeeCertificateId)
     .eq("org_id", event.orgId)
@@ -200,6 +200,17 @@ export async function POST(
     return NextResponse.json(
       { error: "Certificate not found.", code: "NOT_FOUND" },
       { status: 404, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  if (certRecord.revoked_at) {
+    return NextResponse.json(
+      {
+        error:
+          "This certificate has been revoked by the organizer and cannot be downloaded.",
+        code: "CERTIFICATE_REVOKED",
+      },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
     );
   }
 

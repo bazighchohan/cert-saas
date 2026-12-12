@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from "@/lib/supabase";
 
 export interface VerifiedCertificateSummary {
   verifyCode: string;
+  serialNumber?: string | null;
   recipientName: string;
   certificateLabel: string;
   eventTitle: string;
@@ -13,10 +14,13 @@ export interface VerifiedCertificateSummary {
   eventDate: string | null;
   organizationName: string;
   issuedAt: string;
+  revokedAt?: string | null;
+  revokedReason?: string | null;
 }
 
 export type VerifyLookupResult =
   | { status: "valid"; certificate: VerifiedCertificateSummary }
+  | { status: "revoked"; certificate: VerifiedCertificateSummary }
   | { status: "unavailable" }
   | { status: "not_found" };
 
@@ -43,7 +47,7 @@ export async function lookupCertificateByVerifyCode(
   const { data, error } = await admin
     .from("attendee_certificates")
     .select(
-      "verify_code, created_at, attendees!inner(full_name), certificate_types!inner(label), events!inner(title, slug, event_date, released, organizations!inner(name, status))",
+      "verify_code, serial_number, revoked_at, revoked_reason, created_at, attendees!inner(full_name), certificate_types!inner(label), events!inner(title, slug, event_date, released, organizations!inner(name, status))",
     )
     .eq("verify_code", code)
     .maybeSingle();
@@ -82,17 +86,32 @@ export async function lookupCertificateByVerifyCode(
     return { status: "not_found" };
   }
 
+  const revokedAt =
+    typeof row.revoked_at === "string" ? row.revoked_at : null;
+  const revokedReason =
+    typeof row.revoked_reason === "string" ? row.revoked_reason : null;
+
+  const certificate: VerifiedCertificateSummary = {
+    verifyCode: String(row.verify_code),
+    serialNumber:
+      typeof row.serial_number === "string" ? row.serial_number : null,
+    recipientName: String(att.full_name ?? ""),
+    certificateLabel: String(ct.label ?? "Certificate"),
+    eventTitle: String(ev.title ?? ""),
+    eventSlug: String(ev.slug ?? ""),
+    eventDate: typeof ev.event_date === "string" ? ev.event_date : null,
+    organizationName: String(org.name ?? ""),
+    issuedAt: String(row.created_at ?? ""),
+    revokedAt,
+    revokedReason,
+  };
+
+  if (revokedAt) {
+    return { status: "revoked", certificate };
+  }
+
   return {
     status: "valid",
-    certificate: {
-      verifyCode: String(row.verify_code),
-      recipientName: String(att.full_name ?? ""),
-      certificateLabel: String(ct.label ?? "Certificate"),
-      eventTitle: String(ev.title ?? ""),
-      eventSlug: String(ev.slug ?? ""),
-      eventDate: typeof ev.event_date === "string" ? ev.event_date : null,
-      organizationName: String(org.name ?? ""),
-      issuedAt: String(row.created_at ?? ""),
-    },
+    certificate,
   };
 }

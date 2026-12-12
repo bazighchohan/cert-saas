@@ -98,7 +98,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<OrgRole, readonly Permission[]> = 
   ],
   scanner: [
     "scan.verify",
-    "scan.view_log",
   ],
 };
 

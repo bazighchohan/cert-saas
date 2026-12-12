@@ -11,6 +11,7 @@ const VALID_TABS = new Set<EventTab>([
   "template",
   "attendees",
   "downloads",
+  "verifications",
   "settings",
 ]);
 

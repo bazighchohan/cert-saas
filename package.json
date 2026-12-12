@@ -12,7 +12,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "check:secrets": "node scripts/check-client-bundle-secrets.mjs",
-    "test": "tsx --test src/lib/certificates/__tests__/generator.test.ts src/lib/__tests__/tabular-import.test.ts src/lib/__tests__/public-event.test.ts src/lib/__tests__/downloads-analytics.test.ts src/lib/__tests__/plan-enforcement.test.ts src/lib/__tests__/superadmin.test.ts src/lib/__tests__/security-pass.test.ts src/lib/__tests__/pricing-and-purchases.test.ts src/lib/__tests__/approval-and-gateway.test.ts src/lib/__tests__/marketing-and-deletion.test.ts src/lib/__tests__/staff-roles.test.ts src/lib/__tests__/scanner-and-checkin.test.ts"
+    "test": "tsx --test src/lib/certificates/__tests__/generator.test.ts src/lib/__tests__/tabular-import.test.ts src/lib/__tests__/public-event.test.ts src/lib/__tests__/downloads-analytics.test.ts src/lib/__tests__/plan-enforcement.test.ts src/lib/__tests__/superadmin.test.ts src/lib/__tests__/security-pass.test.ts src/lib/__tests__/pricing-and-purchases.test.ts src/lib/__tests__/approval-and-gateway.test.ts src/lib/__tests__/marketing-and-deletion.test.ts src/lib/__tests__/staff-roles.test.ts src/lib/__tests__/scanner-and-checkin.test.ts src/lib/__tests__/verifications-and-revoke.test.ts"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",

@@ -55,6 +55,19 @@ export async function GET(
     );
   }
 
+  if (res.status === "revoked") {
+    return NextResponse.json(
+      {
+        valid: false,
+        revoked: true,
+        status: "REVOKED",
+        error: "This certificate has been revoked by the issuing organization.",
+        certificate: res.certificate,
+      },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   if (res.status !== "valid") {
     return NextResponse.json(
       { valid: false, error: "No matching verified certificate found." },
