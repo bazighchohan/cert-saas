@@ -356,11 +356,6 @@ export default function TemplateTabClient({
             const ver = previewVersion[certType.id] ?? 0;
             const previewUrl = `/api/dashboard/templates/${certType.id}/preview?page=${certType.pageIndex}&v=${encodeURIComponent(certType.updatedAt)}-${ver}`;
 
-            const aspectRatio =
-              certType.pageWidthPt && certType.pageHeightPt
-                ? `${certType.pageWidthPt} / ${certType.pageHeightPt}`
-                : "842 / 595";
-
             return (
               <section
                 key={certType.id}
@@ -417,32 +412,10 @@ export default function TemplateTabClient({
                   </div>
                 </div>
 
-                {/* Thumbnail preview area */}
-                <div className="bg-slate-100/80 p-4">
+                {/* Template status & page selector (single live preview lives in the editor below) */}
+                <div className="bg-slate-50/80 px-4 py-3">
                   {hasTemplate ? (
-                    <div className="space-y-3">
-                      <div
-                        className="relative mx-auto w-full max-w-md overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm"
-                        style={{ aspectRatio }}
-                      >
-                        {isPdf ? (
-                          <iframe
-                            key={previewUrl}
-                            src={`${previewUrl}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
-                            title={`${certType.label} PDF preview`}
-                            className="h-full w-full border-0"
-                          />
-                        ) : (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            key={previewUrl}
-                            src={previewUrl}
-                            alt={`${certType.label} template preview`}
-                            className="h-full w-full object-contain"
-                          />
-                        )}
-                      </div>
-
+                    <div className="space-y-2">
                       {/* Metadata bar + multi-page PDF selector */}
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                         <div className="flex items-center gap-2">
@@ -545,7 +518,7 @@ export default function TemplateTabClient({
                       size="sm"
                       onClick={() => setActiveEditorTypeId(certType.id)}
                     >
-                      ✏️ Place Name Box
+                      ✏️ Edit Layout
                     </Button>
                     <Button
                       variant={hasTemplate ? "secondary" : "primary"}

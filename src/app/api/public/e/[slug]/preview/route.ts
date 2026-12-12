@@ -115,6 +115,7 @@ export async function GET(
     const pdfBytes = await generateCertificate({
       templateBytes,
       fullName: sampleAtt.fullName,
+      identifier: sampleAtt.identifier,
       verifyCode: sampleCert.verifyCode,
       config: {
         certificateType: sampleCert.certificateTypeRow,
@@ -140,7 +141,7 @@ export async function GET(
   const { data: row, error } = await admin
     .from("attendee_certificates")
     .select(
-      "id, verify_code, serial_number, attendees!inner(id, full_name), certificate_types!inner(*)",
+      "id, verify_code, serial_number, attendees!inner(id, identifier, full_name), certificate_types!inner(*)",
     )
     .eq("id", certId)
     .eq("org_id", event.orgId)
@@ -186,6 +187,7 @@ export async function GET(
     const pdfBytes = await generateCertificate({
       templateBytes,
       fullName: String((attRel as Record<string, unknown>).full_name ?? ""),
+      identifier: String((attRel as Record<string, unknown>).identifier ?? ""),
       verifyCode: String(row.verify_code ?? ""),
       serialNumber:
         typeof row.serial_number === "string" ? row.serial_number : null,

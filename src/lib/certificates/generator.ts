@@ -7,6 +7,11 @@ import {
   resolveCuratedFont,
 } from "@/lib/fonts";
 import { getCachedFontBytes, getCachedNormalizedTemplate } from "./cache";
+import {
+  resolveTemplateFields,
+  type TemplateQrField,
+  type TemplateTextField,
+} from "./fields";
 import { stampVerificationQr } from "./qr";
 import {
   CertificateValidationError,
@@ -14,6 +19,7 @@ import {
   type GenerateCertificateDetailedResult,
   type GenerateCertificateInput,
   type QrPosition,
+  type RenderedTemplateFieldMeta,
 } from "./types";
 import { clampQrSizePt, type RectPt } from "./serial";
 
@@ -144,6 +150,7 @@ export async function generateCertificateDetailed({
   templateBytes,
   config,
   fullName,
+  identifier,
   verifyCode,
   serialNumber,
 }: GenerateCertificateInput): Promise<GenerateCertificateDetailedResult> {
@@ -179,80 +186,147 @@ export async function generateCertificateDetailed({
   const page = pdf.getPage(0);
   const { width: pageWidthPt, height: pageHeightPt } = page.getSize();
 
-  // Convert legacy 0..1 fractional rows seamlessly if encountered
-  const nameXPt =
-    rowCfg.rawNameX <= 1 && rowCfg.rawNameX > 0
-      ? Number((pageWidthPt * rowCfg.rawNameX).toFixed(2))
-      : rowCfg.rawNameX;
-  const nameYPt =
-    rowCfg.rawNameY <= 1 && rowCfg.rawNameY > 0
-      ? Number((pageHeightPt * (1 - rowCfg.rawNameY)).toFixed(2))
-      : rowCfg.rawNameY;
-  const maxNameWidthPt =
-    rowCfg.rawMaxNameWidth <= 1 && rowCfg.rawMaxNameWidth > 0
-      ? Number((pageWidthPt * rowCfg.rawMaxNameWidth).toFixed(2))
-      : rowCfg.rawMaxNameWidth;
+  const ct = config.certificateType;
+  const hasExplicitFields =
+    Array.isArray(ct.fields) && ct.fields.length > 0;
+  const fields = resolveTemplateFields(ct, pageWidthPt, pageHeightPt);
 
-  // 2. Check glyph coverage & embed subsetted TTF font (keeps generated PDFs small, ~15-60 KB)
-  const glyphCheck = await checkEmbeddedFontGlyphs(
-    cleanName,
-    rowCfg.nameFont,
-    rowCfg.nameBold,
-  );
-  const effectiveFontId = glyphCheck.supported ? rowCfg.nameFont : "amiri";
-  const fontFile = getFontFileForStyle(effectiveFontId, rowCfg.nameBold);
-  const fontBytes = await getCachedFontBytes(fontFile);
+  // Cache embedded PDFFonts per (fontFile) inside this PDFDocument
+  const embeddedFonts = new Map<string, PDFFont>();
+  const allMissingChars = new Set<string>();
 
-  let font: PDFFont;
-  if (fontBytes) {
-    try {
-      font = await pdf.embedFont(fontBytes, { subset: true });
-      // Verify width measurement succeeds with subsetting; if fontkit subsetting hits an
-      // OpenType GSUB edge case on complex scripts, fall back to non-subsetted embed.
-      font.widthOfTextAtSize(cleanName, rowCfg.nameSizePt);
-    } catch {
-      font = await pdf.embedFont(fontBytes, { subset: false });
+  async function embedFontForText(
+    text: string,
+    fontId: string,
+    bold: boolean,
+    sizePt: number,
+  ): Promise<PDFFont> {
+    const glyphCheck = await checkEmbeddedFontGlyphs(text, fontId, bold);
+    for (const ch of glyphCheck.missingChars) {
+      allMissingChars.add(ch);
     }
-  } else {
-    font = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const effectiveFontId = glyphCheck.supported ? fontId : "amiri";
+    const fontFile = getFontFileForStyle(effectiveFontId, bold);
+    const cacheKey = `${fontFile}:${glyphCheck.supported ? "sub" : "full"}`;
+    const existing = embeddedFonts.get(cacheKey);
+    if (existing) return existing;
+
+    const fontBytes = await getCachedFontBytes(fontFile);
+    let font: PDFFont;
+    if (fontBytes) {
+      try {
+        font = await pdf.embedFont(fontBytes, { subset: true });
+        font.widthOfTextAtSize(text, sizePt);
+      } catch {
+        font = await pdf.embedFont(fontBytes, { subset: false });
+      }
+    } else {
+      font = await pdf.embedFont(StandardFonts.HelveticaBold);
+    }
+    embeddedFonts.set(cacheKey, font);
+    return font;
   }
 
-  // 3. Compute exact PDF-point placement & auto-shrink from certificate_types row
-  const computed = computeNamePlacementPt(
-    {
-      nameXPt,
-      nameYPt,
-      maxNameWidthPt,
-      nameSizePt: rowCfg.nameSizePt,
-      nameAlign: rowCfg.nameAlign,
-    },
-    (sizePt) => font.widthOfTextAtSize(cleanName, sizePt),
+  const renderedFields: RenderedTemplateFieldMeta[] = [];
+  let primaryComputed = {
+    effectiveFontSizePt: rowCfg.nameSizePt,
+    textWidthPt: 0,
+    textDrawXPt: rowCfg.rawNameX,
+    baselineYPt: rowCfg.rawNameY,
+  };
+  let nameBoxPt: RectPt = {
+    x: rowCfg.rawNameX,
+    y: rowCfg.rawNameY,
+    width: rowCfg.rawMaxNameWidth,
+    height: rowCfg.nameSizePt * 1.25,
+  };
+
+  // 2. Render every enabled text field (name, identifier, serial, custom)
+  const textFields = fields.filter(
+    (f): f is TemplateTextField => f.kind !== "qr" && f.enabled,
   );
+  const cleanIdentifier = (identifier ?? "").trim();
+  const cleanSerial = (serialNumber ?? "").trim();
 
-  const [r, g, b] = hexToRgbNormalized(rowCfg.nameColorHex);
+  for (const field of textFields) {
+    let value = "";
+    if (field.kind === "name") {
+      value = cleanName;
+    } else if (field.kind === "identifier") {
+      value = cleanIdentifier;
+    } else if (field.kind === "serial") {
+      value = cleanSerial;
+    } else if (field.kind === "custom") {
+      value = (field.text ?? "").trim();
+    }
+    if (!value) continue;
 
-  page.drawText(cleanName, {
-    x: computed.textDrawXPt,
-    y: computed.baselineYPt,
-    size: computed.effectiveFontSizePt,
-    font,
-    color: rgb(r, g, b),
-  });
+    const font = await embedFontForText(
+      value,
+      field.font,
+      field.bold,
+      field.sizePt,
+    );
 
-  // 4. Optional QR + human-readable serial stamp controlled by certificate_types QR settings
-  //    (with fallback to config.showQr for callers/tests passing event-level overrides)
-  const ct = config.certificateType;
-  const resolvedShowQr =
-    config.showQr !== undefined
+    const computed = computeNamePlacementPt(
+      {
+        nameXPt: field.xPt,
+        nameYPt: field.yPt,
+        maxNameWidthPt: field.maxWidthPt,
+        nameSizePt: field.sizePt,
+        nameAlign: field.align,
+      },
+      (sizePt) => font.widthOfTextAtSize(value, sizePt),
+    );
+
+    const [r, g, b] = hexToRgbNormalized(field.color);
+    page.drawText(value, {
+      x: computed.textDrawXPt,
+      y: computed.baselineYPt,
+      size: computed.effectiveFontSizePt,
+      font,
+      color: rgb(r, g, b),
+    });
+
+    const boxPt: RectPt = {
+      x: Number(computed.textDrawXPt.toFixed(2)),
+      y: Number((computed.baselineYPt - computed.effectiveFontSizePt * 0.25).toFixed(2)),
+      width: Number(computed.textWidthPt.toFixed(2)),
+      height: Number((computed.effectiveFontSizePt * 1.25).toFixed(2)),
+    };
+
+    renderedFields.push({
+      id: field.id,
+      kind: field.kind,
+      boxPt,
+      textDrawXPt: computed.textDrawXPt,
+      baselineYPt: computed.baselineYPt,
+      effectiveFontSizePt: computed.effectiveFontSizePt,
+    });
+
+    if (field.kind === "name") {
+      primaryComputed = computed;
+      nameBoxPt = boxPt;
+    }
+  }
+
+  // 3. Optional QR + human-readable serial stamp
+  const qrField = fields.find((f): f is TemplateQrField => f.kind === "qr");
+  const resolvedShowQr = hasExplicitFields
+    ? Boolean(qrField?.enabled)
+    : config.showQr !== undefined
       ? Boolean(config.showQr)
       : ct.showQr !== undefined
         ? Boolean(ct.showQr)
         : ct.show_qr !== undefined
           ? Boolean(ct.show_qr)
           : false;
-  const rawPos = String(
-    config.qrPosition ?? ct.qrPosition ?? ct.qr_position ?? "bottom-right",
-  );
+
+  const rawPos = hasExplicitFields
+    ? "custom"
+    : String(
+        config.qrPosition ?? ct.qrPosition ?? ct.qr_position ?? "bottom-right",
+      );
   const resolvedQrPosition: QrPosition =
     rawPos === "bottom-left" ||
     rawPos === "top-right" ||
@@ -260,16 +334,23 @@ export async function generateCertificateDetailed({
     rawPos === "custom"
       ? rawPos
       : "bottom-right";
+
   const resolvedQrSizePt = clampQrSizePt(
-    config.qrSizePt ??
-      (ct.qrSizePt ?? (ct.qr_size != null ? Number(ct.qr_size) : undefined)),
+    hasExplicitFields && qrField
+      ? qrField.sizePt
+      : (config.qrSizePt ??
+        (ct.qrSizePt ?? (ct.qr_size != null ? Number(ct.qr_size) : undefined))),
   );
   const resolvedQrXPt =
-    config.qrXPt ??
-    (ct.qrXPt ?? (ct.qr_x != null ? Number(ct.qr_x) : null));
+    hasExplicitFields && qrField
+      ? qrField.xPt
+      : (config.qrXPt ??
+        (ct.qrXPt ?? (ct.qr_x != null ? Number(ct.qr_x) : null)));
   const resolvedQrYPt =
-    config.qrYPt ??
-    (ct.qrYPt ?? (ct.qr_y != null ? Number(ct.qr_y) : null));
+    hasExplicitFields && qrField
+      ? qrField.yPt
+      : (config.qrYPt ??
+        (ct.qrYPt ?? (ct.qr_y != null ? Number(ct.qr_y) : null)));
 
   const trimmedVerifyCode = verifyCode?.trim() ?? "";
   const shouldStampQr = Boolean(resolvedShowQr && trimmedVerifyCode);
@@ -286,14 +367,14 @@ export async function generateCertificateDetailed({
       customYPt: resolvedQrYPt,
       qrSizePt: resolvedQrSizePt,
     });
+    if (qrField && qrBoxPt) {
+      renderedFields.push({
+        id: qrField.id,
+        kind: "qr",
+        boxPt: qrBoxPt,
+      });
+    }
   }
-
-  const nameBoxPt: RectPt = {
-    x: Number(computed.textDrawXPt.toFixed(2)),
-    y: Number((computed.baselineYPt - computed.effectiveFontSizePt * 0.25).toFixed(2)),
-    width: Number(computed.textWidthPt.toFixed(2)),
-    height: Number((computed.effectiveFontSizePt * 1.25).toFixed(2)),
-  };
 
   // 5. Embed PDF metadata using central document-type labels
   const docLabels = getDocumentLabels(
@@ -321,13 +402,14 @@ export async function generateCertificateDetailed({
     pdfBytes,
     pageWidthPt: Number(pageWidthPt.toFixed(2)),
     pageHeightPt: Number(pageHeightPt.toFixed(2)),
-    effectiveFontSizePt: computed.effectiveFontSizePt,
-    textWidthPt: Number(computed.textWidthPt.toFixed(2)),
-    textDrawXPt: Number(computed.textDrawXPt.toFixed(2)),
-    baselineYPt: Number(computed.baselineYPt.toFixed(2)),
+    effectiveFontSizePt: primaryComputed.effectiveFontSizePt,
+    textWidthPt: Number(primaryComputed.textWidthPt.toFixed(2)),
+    textDrawXPt: Number(primaryComputed.textDrawXPt.toFixed(2)),
+    baselineYPt: Number(primaryComputed.baselineYPt.toFixed(2)),
     nameBoxPt,
     qrBoxPt,
-    missingChars: glyphCheck.missingChars,
+    renderedFields,
+    missingChars: Array.from(allMissingChars),
     qrStamped: shouldStampQr,
   };
 }

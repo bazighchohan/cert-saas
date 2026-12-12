@@ -228,6 +228,35 @@ export const DeleteCertificateTypeSchema = z.object({
   certTypeId: UuidSchema,
 });
 
+export const TemplateFieldSchema = z.discriminatedUnion("kind", [
+  z.object({
+    id: z.string().trim().min(1).max(64),
+    kind: z.enum(["name", "identifier", "serial", "custom"]),
+    label: z.string().trim().min(1).max(60),
+    enabled: z.boolean(),
+    xPt: z.number().finite().min(0).max(10_000),
+    yPt: z.number().finite().min(0).max(10_000),
+    maxWidthPt: z.number().finite().min(20).max(10_000),
+    font: z.string().trim().min(1).max(80),
+    bold: z.boolean(),
+    sizePt: z.number().finite().min(4).max(300),
+    color: z
+      .string()
+      .regex(/^#[0-9A-Fa-f]{6}$/, "Color must be a 6-digit hex code."),
+    align: z.enum(["left", "center", "right"]),
+    text: z.string().max(200).optional(),
+  }),
+  z.object({
+    id: z.string().trim().min(1).max(64),
+    kind: z.literal("qr"),
+    label: z.string().trim().min(1).max(60),
+    enabled: z.boolean(),
+    xPt: z.number().finite().min(0).max(10_000),
+    yPt: z.number().finite().min(0).max(10_000),
+    sizePt: z.number().finite().min(57).max(180),
+  }),
+]);
+
 export const SaveNamePlacementSchema = z.object({
   eventId: UuidSchema,
   certTypeId: UuidSchema,
@@ -248,10 +277,13 @@ export const SaveNamePlacementSchema = z.object({
   qrSizePt: z.number().finite().min(57).max(180).optional(),
   qrXPt: z.number().finite().min(0).max(10_000).nullable().optional(),
   qrYPt: z.number().finite().min(0).max(10_000).nullable().optional(),
+  fields: z.array(TemplateFieldSchema).max(25).optional(),
 });
 
 export const TestPdfBodySchema = z.object({
   sampleName: z.string().trim().max(200).optional(),
+  sampleIdentifier: z.string().trim().max(120).optional(),
+  sampleSerial: z.string().trim().max(60).optional(),
   pageIndex: z.number().int().min(0).max(500).optional(),
   nameXPt: z.number().finite().min(0).max(10_000).optional(),
   nameYPt: z.number().finite().min(0).max(10_000).optional(),
@@ -271,6 +303,7 @@ export const TestPdfBodySchema = z.object({
   qrSizePt: z.number().finite().min(57).max(180).optional(),
   qrXPt: z.number().finite().min(0).max(10_000).nullable().optional(),
   qrYPt: z.number().finite().min(0).max(10_000).nullable().optional(),
+  fields: z.array(TemplateFieldSchema).max(25).optional(),
 });
 
 // -----------------------------------------------------------------------------

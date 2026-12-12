@@ -1,6 +1,7 @@
 import "server-only";
 
 import { cache } from "react";
+import type { TemplateField } from "@/lib/certificates/fields";
 import { requireDashboardAuth, type CurrentOrg, type CurrentUser } from "@/lib/auth";
 import {
   normalizeDocumentType,
@@ -141,6 +142,7 @@ export interface CertificateTypeRow {
   qrSizePt: number;
   qrXPt: number | null;
   qrYPt: number | null;
+  fields: TemplateField[] | null;
   updatedAt: string;
 }
 
@@ -570,6 +572,7 @@ function mapCertificateTypeRow(row: Record<string, unknown>): CertificateTypeRow
     qrSizePt: Math.max(57, Math.min(180, Number(row.qr_size ?? 64))),
     qrXPt: row.qr_x != null ? Number(row.qr_x) : null,
     qrYPt: row.qr_y != null ? Number(row.qr_y) : null,
+    fields: Array.isArray(row.fields) ? (row.fields as TemplateField[]) : null,
     updatedAt: (row.updated_at as string) ?? (row.created_at as string),
   };
 }

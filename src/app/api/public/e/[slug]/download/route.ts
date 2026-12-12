@@ -395,6 +395,7 @@ export async function POST(
     const pdfBytes = await generateCertificate({
       templateBytes,
       fullName: String(attRel.full_name ?? ""),
+      identifier: String(attRel.identifier ?? ""),
       verifyCode,
       serialNumber:
         typeof certRecord.serial_number === "string"

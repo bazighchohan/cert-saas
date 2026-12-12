@@ -51,6 +51,8 @@ export interface CertificateTypePositioningRow {
   qrYPt?: number | null;
   qr_size?: number | string | null;
   qrSizePt?: number | null;
+  /** Ordered list of draggable template fields (Prompt B). */
+  fields?: unknown;
 }
 
 export interface CertificateGenerationConfig {
@@ -82,8 +84,18 @@ export interface GenerateCertificateInput {
   templateBytes: Uint8Array;
   config: CertificateGenerationConfig;
   fullName: string;
+  identifier?: string | null;
   verifyCode?: string | null;
   serialNumber?: string | null;
+}
+
+export interface RenderedTemplateFieldMeta {
+  id: string;
+  kind: "name" | "identifier" | "serial" | "qr" | "custom";
+  boxPt: { x: number; y: number; width: number; height: number };
+  textDrawXPt?: number;
+  baselineYPt?: number;
+  effectiveFontSizePt?: number;
 }
 
 export interface GenerateCertificateDetailedResult {
@@ -96,6 +108,7 @@ export interface GenerateCertificateDetailedResult {
   baselineYPt: number;
   nameBoxPt: { x: number; y: number; width: number; height: number };
   qrBoxPt: { x: number; y: number; width: number; height: number } | null;
+  renderedFields: RenderedTemplateFieldMeta[];
   missingChars: string[];
   qrStamped: boolean;
 }

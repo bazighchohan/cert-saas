@@ -2,6 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePermissionForAction } from "@/lib/auth";
+import {
+  sanitizeTemplateFields,
+  type TemplateField,
+} from "@/lib/certificates/fields";
 import { resolveCuratedFont } from "@/lib/fonts";
 import {
   assertWithinPlan,
@@ -423,6 +427,7 @@ export interface SaveNamePlacementInput {
   qrSizePt?: number;
   qrXPt?: number | null;
   qrYPt?: number | null;
+  fields?: TemplateField[];
 }
 
 /**
@@ -496,22 +501,43 @@ export async function saveNamePlacementAction(
     qrUpdate.qr_y = placeParsed.data.qrYPt;
   }
 
-  const { error: updateErr } = await supabase
+  const pageW = Number(certType.page_width_pt ?? 843.75);
+  const pageH = Number(certType.page_height_pt ?? 597.75);
+  const sanitizedFields = placeParsed.data.fields
+    ? sanitizeTemplateFields(placeParsed.data.fields, pageW, pageH)
+    : undefined;
+
+  const basePayload: Record<string, unknown> = {
+    name_x: nameXPt,
+    name_y: nameYPt,
+    max_name_width: maxNameWidthPt,
+    name_font: fontDef.id,
+    name_bold: Boolean(input.nameBold),
+    name_size: nameSizePt,
+    name_color: input.nameColor.toUpperCase(),
+    name_align: input.nameAlign,
+    ...qrUpdate,
+  };
+
+  let { error: updateErr } = await supabase
     .from("certificate_types")
     .update({
-      name_x: nameXPt,
-      name_y: nameYPt,
-      max_name_width: maxNameWidthPt,
-      name_font: fontDef.id,
-      name_bold: Boolean(input.nameBold),
-      name_size: nameSizePt,
-      name_color: input.nameColor.toUpperCase(),
-      name_align: input.nameAlign,
-      ...qrUpdate,
+      ...basePayload,
+      ...(sanitizedFields ? { fields: sanitizedFields } : {}),
     })
     .eq("id", input.certTypeId)
     .eq("event_id", input.eventId)
     .eq("org_id", org.id);
+
+  if (updateErr && /fields/i.test(updateErr.message)) {
+    const retry = await supabase
+      .from("certificate_types")
+      .update(basePayload)
+      .eq("id", input.certTypeId)
+      .eq("event_id", input.eventId)
+      .eq("org_id", org.id);
+    updateErr = retry.error;
+  }
 
   if (updateErr) {
     return {

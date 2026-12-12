@@ -78,6 +78,14 @@ export async function POST(
     typeof body.sampleName === "string" && body.sampleName.trim()
       ? body.sampleName.trim().slice(0, 200)
       : "Muhammad Abdul Rehman Chaudhry";
+  const sampleIdentifier =
+    typeof body.sampleIdentifier === "string" && body.sampleIdentifier.trim()
+      ? body.sampleIdentifier.trim().slice(0, 120)
+      : "REG-2026-0042";
+  const sampleSerial =
+    typeof body.sampleSerial === "string" && body.sampleSerial.trim()
+      ? body.sampleSerial.trim().slice(0, 60)
+      : "CERT-7K3M-9QXA";
 
   const fontDef = resolveCuratedFont(
     typeof body.nameFont === "string"
@@ -112,6 +120,7 @@ export async function POST(
       body.nameAlign === "right"
         ? body.nameAlign
         : ((certType.name_align as string) ?? "center"),
+    fields: body.fields ?? (certType.fields as unknown) ?? undefined,
   };
 
   try {
@@ -141,8 +150,9 @@ export async function POST(
     const rendered = await generateCertificateDetailed({
       templateBytes,
       fullName: sampleName,
+      identifier: sampleIdentifier,
       verifyCode: "TESTVERIFY000001",
-      serialNumber: "CERT-7K3M-9QXA",
+      serialNumber: sampleSerial,
       config: {
         certificateType: mergedRow,
         orgName: org.name,
