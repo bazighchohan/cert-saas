@@ -6,6 +6,8 @@ import {
 import {
   clampQrSizePt,
   computeQrStampLayout,
+  getMaxFontSizePt,
+  getMaxQrSizePt,
   MIN_QR_SIZE_PT,
   rectsOverlapPt,
   type RectPt,
@@ -53,6 +55,10 @@ export interface TemplateQrField {
   yPt: number;
   /** Square QR width/height in PDF points (minimum 57 pt / 2 cm). */
   sizePt: number;
+  /** QR module foreground hex color (default `#000000`). */
+  qrColor?: string;
+  /** QR background hex color or `"transparent"` (default `#FFFFFF`). */
+  qrBgColor?: string;
 }
 
 export type TemplateField = TemplateTextField | TemplateQrField;
@@ -60,7 +66,7 @@ export type TemplateField = TemplateTextField | TemplateQrField;
 export interface TemplateFieldWarning {
   fieldId: string;
   fieldLabel: string;
-  code: "OVERFLOW" | "QR_OVERLAP" | "QR_TOO_SMALL";
+  code: "OVERFLOW" | "QR_OVERLAP" | "QR_TOO_SMALL" | "QR_LOW_CONTRAST";
   message: string;
 }
 
@@ -88,6 +94,40 @@ function normalizeAlign(raw: unknown, fallback: TextAlign = "center"): TextAlign
   return fallback;
 }
 
+function normalizeQrBgColor(raw: unknown): string {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (s.toLowerCase() === "transparent") return "transparent";
+  return /^#[0-9A-Fa-f]{6}$/.test(s) ? s.toUpperCase() : "#FFFFFF";
+}
+
+function hexRelativeLuminance(hex: string): number {
+  const clean = hex.replace(/^#/, "");
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const lin = (c: number) =>
+    c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/**
+ * Returns true if QR foreground and background have a WCAG contrast ratio < 3.0
+ * (ignored when background is "transparent").
+ */
+export function hasLowQrContrast(
+  qrColor = "#000000",
+  qrBgColor = "#FFFFFF",
+): boolean {
+  if (qrBgColor.toLowerCase() === "transparent") return false;
+  if (!/^#[0-9A-Fa-f]{6}$/.test(qrColor) || !/^#[0-9A-Fa-f]{6}$/.test(qrBgColor)) {
+    return false;
+  }
+  const l1 = hexRelativeLuminance(qrColor);
+  const l2 = hexRelativeLuminance(qrBgColor);
+  const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  return ratio < 3.0;
+}
+
 /**
  * Sanitizes an untrusted array of template fields (from DB JSONB or client payload).
  */
@@ -99,6 +139,8 @@ export function sanitizeTemplateFields(
   if (!Array.isArray(raw)) return [];
   const out: TemplateField[] = [];
   const seenIds = new Set<string>();
+  const maxFont = getMaxFontSizePt(pageHeightPt);
+  const maxQr = getMaxQrSizePt(pageWidthPt, pageHeightPt);
 
   for (const item of raw) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
@@ -135,7 +177,7 @@ export function sanitizeTemplateFields(
                 : "Custom Text";
 
     if (kind === "qr") {
-      const sizePt = clampQrSizePt(Number(obj.sizePt ?? 64));
+      const sizePt = clampQrSizePt(Number(obj.sizePt ?? 64), maxQr);
       out.push({
         id: rawId,
         kind: "qr",
@@ -144,6 +186,8 @@ export function sanitizeTemplateFields(
         xPt: clampNum(obj.xPt, 0, Math.max(0, pageWidthPt), pageWidthPt - sizePt - 26),
         yPt: clampNum(obj.yPt, 0, Math.max(0, pageHeightPt), 26),
         sizePt,
+        qrColor: normalizeHexColor(obj.qrColor, "#000000"),
+        qrBgColor: normalizeQrBgColor(obj.qrBgColor),
       });
     } else {
       const fontDef = resolveCuratedFont(
@@ -159,7 +203,7 @@ export function sanitizeTemplateFields(
         maxWidthPt: clampNum(obj.maxWidthPt, 30, Math.max(40, pageWidthPt), 260),
         font: fontDef.id,
         bold: obj.bold !== undefined ? Boolean(obj.bold) : kind === "name",
-        sizePt: clampNum(obj.sizePt, 6, 200, kind === "name" ? 34 : 14),
+        sizePt: clampNum(obj.sizePt, 6, maxFont, kind === "name" ? 34 : 14),
         color: normalizeHexColor(obj.color, "#0B2A4F"),
         align: normalizeAlign(obj.align, kind === "serial" ? "left" : "center"),
         ...(kind === "custom"
@@ -366,21 +410,24 @@ export function computeTextFieldBoxPt(
 }
 
 /**
- * Computes the bounding rectangle of the QR field (including its side serial badge).
+ * Computes the bounding rectangle of the QR field.
+ * Defaults to a strict 1:1 square (`hasSideLabel = false`) when the independent
+ * `serial` layer exists in `fields`.
  */
 export function computeQrFieldBoxPt(
   field: TemplateQrField,
   pageWidthPt: number,
   pageHeightPt: number,
-  hasSideLabel = true,
+  hasSideLabel = false,
 ): { qrBoxPt: RectPt; totalBoxPt: RectPt; sizePt: number } {
+  const maxQr = getMaxQrSizePt(pageWidthPt, pageHeightPt);
   const layout = computeQrStampLayout({
     pageWidthPt,
     pageHeightPt,
     position: "custom",
     customXPt: field.xPt,
     customYPt: field.yPt,
-    qrSizePt: clampQrSizePt(field.sizePt),
+    qrSizePt: clampQrSizePt(field.sizePt, maxQr),
     hasSideLabel,
   });
   return {
@@ -424,8 +471,10 @@ export function detectTemplateFieldWarnings(
   const qrField = fields.find(
     (f): f is TemplateQrField => f.kind === "qr" && f.enabled,
   );
+  const hasSerialLayer = fields.some((f) => f.kind === "serial");
+  const qrHasSideLabel = !hasSerialLayer;
   const qrBounds = qrField
-    ? computeQrFieldBoxPt(qrField, pageWidthPt, pageHeightPt, true)
+    ? computeQrFieldBoxPt(qrField, pageWidthPt, pageHeightPt, qrHasSideLabel)
     : null;
 
   if (qrField && qrField.sizePt < MIN_QR_SIZE_PT) {
@@ -437,11 +486,28 @@ export function detectTemplateFieldWarnings(
     });
   }
 
+  if (
+    qrField &&
+    hasLowQrContrast(qrField.qrColor ?? "#000000", qrField.qrBgColor ?? "#FFFFFF")
+  ) {
+    warnings.push({
+      fieldId: qrField.id,
+      fieldLabel: qrField.label,
+      code: "QR_LOW_CONTRAST",
+      message: `${qrField.label} has low contrast between foreground and background colors and may fail to scan.`,
+    });
+  }
+
   for (const field of fields) {
     if (!field.enabled) continue;
 
     if (field.kind === "qr") {
-      const box = computeQrFieldBoxPt(field, pageWidthPt, pageHeightPt, true).totalBoxPt;
+      const box = computeQrFieldBoxPt(
+        field,
+        pageWidthPt,
+        pageHeightPt,
+        qrHasSideLabel,
+      ).totalBoxPt;
       if (
         box.x < -0.5 ||
         box.y < -0.5 ||

@@ -17,6 +17,7 @@ import {
   detectTemplateFieldWarnings,
   extractLegacyColumnsFromFields,
   getTemplateLayerDisplayMeta,
+  hasLowQrContrast,
   resolveTemplateFields,
   type TemplateField,
   type TemplateSampleAttendee,
@@ -24,7 +25,8 @@ import {
 } from "@/lib/certificates/fields";
 import {
   clampQrSizePt,
-  MAX_QR_SIZE_PT,
+  getMaxFontSizePt,
+  getMaxQrSizePt,
   MIN_QR_SIZE_PT,
   ptToCm,
 } from "@/lib/certificates/serial";
@@ -47,10 +49,28 @@ const SAMPLE_NAME_PRESETS = [
 
 const COLOR_PRESETS = [
   { label: "Navy", hex: "#0B2A4F" },
+  { label: "Black", hex: "#000000" },
   { label: "Charcoal", hex: "#1E293B" },
-  { label: "Gold", hex: "#854D0E" },
+  { label: "White", hex: "#FFFFFF" },
+  { label: "Gold / Yellow", hex: "#FACC15" },
+  { label: "Bronze Gold", hex: "#854D0E" },
   { label: "Royal Blue", hex: "#1D4ED8" },
   { label: "Crimson", hex: "#991B1B" },
+];
+
+const QR_FG_PRESETS = [
+  { label: "Black", hex: "#000000" },
+  { label: "Navy", hex: "#0B2A4F" },
+  { label: "Slate", hex: "#1E293B" },
+  { label: "White", hex: "#FFFFFF" },
+  { label: "Gold", hex: "#FACC15" },
+];
+
+const QR_BG_PRESETS = [
+  { label: "White", hex: "#FFFFFF" },
+  { label: "Cream", hex: "#FEFCE8" },
+  { label: "Black", hex: "#000000" },
+  { label: "Navy", hex: "#0B2A4F" },
 ];
 
 type DragState =
@@ -71,11 +91,58 @@ type DragState =
     startMaxWidthPt: number;
   }
   | {
+    kind: "resize-text-font";
+    fieldId: string;
+    startMouseYPx: number;
+    startSizePt: number;
+  }
+  | {
     kind: "resize-qr";
     fieldId: string;
     startMouseXPx: number;
+    startMouseYPx: number;
     startSizePt: number;
   };
+
+function HexColorInput({
+  ariaLabel,
+  value,
+  onCommit,
+}: {
+  ariaLabel: string;
+  value: string;
+  onCommit: (hex: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  return (
+    <input
+      type="text"
+      aria-label={ariaLabel}
+      value={editing ? draft : value}
+      maxLength={7}
+      onFocus={() => {
+        setDraft(value);
+        setEditing(true);
+      }}
+      onBlur={() => {
+        setEditing(false);
+      }}
+      onChange={(e) => {
+        const raw = e.target.value.trim().toUpperCase();
+        const normalized = raw.startsWith("#") ? raw : `#${raw}`;
+        if (/^#[0-9A-F]{0,6}$/.test(normalized)) {
+          setDraft(normalized);
+          if (normalized.length === 7) {
+            onCommit(normalized);
+          }
+        }
+      }}
+      className="w-20 rounded-lg border border-slate-300 px-2 py-1 font-mono text-xs text-slate-800"
+    />
+  );
+}
 
 function isPdfTemplate(row: CertificateTypeRow): boolean {
   if (!row.templatePath) return true;
@@ -118,6 +185,8 @@ export default function NamePlacementEditor({
 
   const pageWidthPt = certType.pageWidthPt ?? 843.75;
   const pageHeightPt = certType.pageHeightPt ?? 597.75;
+  const maxFontSizePt = getMaxFontSizePt(pageHeightPt);
+  const maxQrSizePt = getMaxQrSizePt(pageWidthPt, pageHeightPt);
 
   const initialFields = useMemo(
     () =>
@@ -215,6 +284,13 @@ export default function NamePlacementEditor({
 
   const selectedField =
     fields.find((f) => f.id === selectedFieldId) ?? fields[0] ?? null;
+
+  // Standalone serial layer exists => QR is a strict 1:1 square with no side serial strip
+  const hasSerialLayer = useMemo(
+    () => fields.some((f) => f.kind === "serial"),
+    [fields],
+  );
+  const qrHasSideLabel = !hasSerialLayer;
 
   const samples = useMemo(
     () => ({
@@ -359,10 +435,14 @@ export default function NamePlacementEditor({
     canvasHeightPx,
   ]);
 
-  // Measure text width in PDF points for a given text field
-  const measureFieldWidthPt = useCallback(
-    (field: TemplateTextField, text: string, fontSizePt: number): number => {
+  // Helper to build the exact CSS font string matching PDF regular vs bold
+  const getCanvasFontString = useCallback(
+    (field: TemplateTextField, sizePx: number): string => {
       const def = resolveCuratedFont(field.font);
+      const weight = field.bold ? "700" : "400";
+      if (!field.bold && (def.id === "times" || def.id === "georgia")) {
+        return `400 ${sizePx}px "Times New Roman", Times, Georgia, serif`;
+      }
       const family = `CertFont_${def.id}_${field.bold ? "B" : "R"}`;
       const fallback =
         def.category === "script"
@@ -370,17 +450,24 @@ export default function NamePlacementEditor({
           : def.category === "sans"
             ? "sans-serif"
             : "serif";
+      return `${weight} ${sizePx}px "${family}", ${fallback}`;
+    },
+    [],
+  );
 
+  // Measure text width in PDF points for a given text field
+  const measureFieldWidthPt = useCallback(
+    (field: TemplateTextField, text: string, fontSizePt: number): number => {
       if (typeof document === "undefined") {
         return text.length * fontSizePt * 0.52;
       }
       const c = document.createElement("canvas");
       const ctx = c.getContext("2d");
       if (!ctx) return text.length * fontSizePt * 0.52;
-      ctx.font = `${fontSizePt}px "${family}", ${fallback}`;
+      ctx.font = getCanvasFontString(field, fontSizePt);
       return ctx.measureText(text || " ").width;
     },
-    [],
+    [getCanvasFontString],
   );
 
   // Update helper for a single field
@@ -391,6 +478,27 @@ export default function NamePlacementEditor({
       );
     },
     [],
+  );
+
+  // Toggle visibility; when showing a layer, ensure coordinates are inside visible canvas bounds
+  const toggleFieldEnabled = useCallback(
+    (fieldId: string, nextEnabled: boolean) => {
+      updateField(fieldId, (cur) => {
+        if (!nextEnabled) {
+          return { ...cur, enabled: false };
+        }
+        const safeX =
+          cur.xPt < 10 || cur.xPt > pageWidthPt - 10
+            ? Number((pageWidthPt / 2).toFixed(2))
+            : cur.xPt;
+        const safeY =
+          cur.yPt < 10 || cur.yPt > pageHeightPt - 10
+            ? Number((pageHeightPt / 2).toFixed(2))
+            : cur.yPt;
+        return { ...cur, enabled: true, xPt: safeX, yPt: safeY };
+      });
+    },
+    [pageWidthPt, pageHeightPt, updateField],
   );
 
   // Arrow-key nudging (1 pt, Shift+Arrow = 10 pt)
@@ -439,6 +547,17 @@ export default function NamePlacementEditor({
     const text = getFieldSampleText(selectedField, samples);
     return checkClientFontGlyphSupport(text, selectedField.font);
   }, [selectedField, samples]);
+
+  // Auto-shrink info for selected text field
+  const selectedTextMetrics = useMemo(() => {
+    if (!selectedField || selectedField.kind === "qr") return null;
+    // Reference fontsLoadedTick so metrics recompute once webfonts finish loading
+    void fontsLoadedTick;
+    const text = getFieldSampleText(selectedField, samples);
+    return computeTextFieldBoxPt(selectedField, (sz) =>
+      measureFieldWidthPt(selectedField, text, sz),
+    );
+  }, [selectedField, samples, measureFieldWidthPt, fontsLoadedTick]);
 
   // Draw interactive overlay canvas with all enabled fields + handles + center snap guides
   useEffect(() => {
@@ -491,7 +610,7 @@ export default function NamePlacementEditor({
           field,
           pageWidthPt,
           pageHeightPt,
-          true,
+          qrHasSideLabel,
         );
         const qrLeftPx = qrBoxPt.x * scale;
         const qrTopPx = (pageHeightPt - qrBoxPt.y - qrBoxPt.height) * scale;
@@ -502,16 +621,46 @@ export default function NamePlacementEditor({
         const totalW = totalBoxPt.width * scale;
         const totalH = totalBoxPt.height * scale;
 
-        ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-        ctx.fillRect(totalLeftPx, totalTopPx, totalW, totalH);
+        const qrFg = /^#[0-9A-Fa-f]{6}$/.test(field.qrColor ?? "")
+          ? (field.qrColor as string)
+          : "#000000";
+        const qrBgRaw = (field.qrBgColor ?? "#FFFFFF").trim();
+        const isTransparentBg = qrBgRaw.toLowerCase() === "transparent";
+
+        if (!isTransparentBg) {
+          ctx.fillStyle = /^#[0-9A-Fa-f]{6}$/.test(qrBgRaw) ? qrBgRaw : "#FFFFFF";
+          ctx.fillRect(totalLeftPx, totalTopPx, totalW, totalH);
+        } else {
+          // Subtle checkerboard cue for transparent QR background
+          const step = Math.max(6, Math.round(qrSizePx / 8));
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(totalLeftPx, totalTopPx, totalW, totalH);
+          ctx.clip();
+          for (let y = totalTopPx; y < totalTopPx + totalH; y += step) {
+            for (let x = totalLeftPx; x < totalLeftPx + totalW; x += step) {
+              const odd =
+                (Math.floor((x - totalLeftPx) / step) +
+                  Math.floor((y - totalTopPx) / step)) %
+                2 ===
+                1;
+              ctx.fillStyle = odd
+                ? "rgba(148, 163, 184, 0.16)"
+                : "rgba(255, 255, 255, 0.10)";
+              ctx.fillRect(x, y, step, step);
+            }
+          }
+          ctx.restore();
+        }
+
         ctx.strokeStyle = isSelected ? "#4F46E5" : "#64748B";
         ctx.lineWidth = isSelected ? 2 : 1;
         ctx.setLineDash(isSelected ? [] : [4, 3]);
         ctx.strokeRect(totalLeftPx, totalTopPx, totalW, totalH);
         ctx.setLineDash([]);
 
-        // Stylized QR grid preview
-        ctx.fillStyle = "#0F172A";
+        // Stylized strict 1:1 square QR grid preview in configured foreground color
+        ctx.fillStyle = qrFg;
         const cell = qrSizePx / 7;
         for (let r = 0; r < 7; r++) {
           for (let c = 0; c < 7; c++) {
@@ -519,8 +668,8 @@ export default function NamePlacementEditor({
               (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
             if (isCorner || (r + c) % 2 === 0) {
               ctx.fillRect(
-                qrLeftPx + c * cell + 1,
-                qrTopPx + r * cell + 1,
+                qrLeftPx + c * cell + 0.75,
+                qrTopPx + r * cell + 0.75,
                 Math.max(1, cell - 1.5),
                 Math.max(1, cell - 1.5),
               );
@@ -528,21 +677,36 @@ export default function NamePlacementEditor({
           }
         }
 
-        // Serial beside QR
-        ctx.fillStyle = "#334155";
-        ctx.font = `600 ${Math.max(7, Math.round(7.5 * scale))}px monospace`;
-        ctx.textBaseline = "middle";
-        ctx.textAlign = "left";
-        ctx.fillText(
-          sampleSerial || "CERT-7K3M-9QXA",
-          qrLeftPx + qrSizePx + 4 * scale,
-          qrTopPx + qrSizePx / 2,
-        );
+        // Legacy mode only: serial beside QR when no standalone serial layer exists
+        if (qrHasSideLabel) {
+          ctx.fillStyle = "#334155";
+          ctx.font = `600 ${Math.max(7, Math.round(7.5 * scale))}px monospace`;
+          ctx.textBaseline = "middle";
+          ctx.textAlign = "left";
+          ctx.fillText(
+            sampleSerial || "CERT-7K3M-9QXA",
+            qrLeftPx + qrSizePx + 4 * scale,
+            qrTopPx + qrSizePx / 2,
+          );
+        }
 
-        // Bottom-right resize handle for QR
+        // Bottom-right corner resize handle for QR
         if (isSelected) {
           ctx.fillStyle = "#4F46E5";
-          ctx.fillRect(qrLeftPx + qrSizePx - 5, qrTopPx + qrSizePx - 5, 10, 10);
+          ctx.fillRect(
+            totalLeftPx + totalW - 6,
+            totalTopPx + totalH - 6,
+            12,
+            12,
+          );
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(
+            totalLeftPx + totalW - 6,
+            totalTopPx + totalH - 6,
+            12,
+            12,
+          );
         }
         continue;
       }
@@ -570,16 +734,8 @@ export default function NamePlacementEditor({
       ctx.strokeRect(boxLeftPx, boxTopPx, boxWidthPx, boxHeightPx);
       ctx.setLineDash([]);
 
-      // Draw text on exact alphabetic baseline
-      const def = resolveCuratedFont(field.font);
-      const family = `CertFont_${def.id}_${field.bold ? "B" : "R"}`;
-      const fallback =
-        def.category === "script"
-          ? "cursive"
-          : def.category === "sans"
-            ? "sans-serif"
-            : "serif";
-      ctx.font = `${fontSizePx}px "${family}", ${fallback}`;
+      // Draw text on exact alphabetic baseline (matching PDF weight & font)
+      ctx.font = getCanvasFontString(field, fontSizePx);
       ctx.fillStyle = /^#[0-9A-Fa-f]{6}$/.test(field.color)
         ? field.color
         : "#0B2A4F";
@@ -612,6 +768,23 @@ export default function NamePlacementEditor({
         );
         ctx.fill();
 
+        // Bottom-right corner font-size resize handle
+        ctx.fillStyle = "#4F46E5";
+        ctx.fillRect(
+          boxLeftPx + boxWidthPx - 5,
+          boxTopPx + boxHeightPx - 5,
+          10,
+          10,
+        );
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(
+          boxLeftPx + boxWidthPx - 5,
+          boxTopPx + boxHeightPx - 5,
+          10,
+          10,
+        );
+
         // Anchor dot
         const anchor = pdfPointToScreenPx(
           field.xPt,
@@ -632,6 +805,7 @@ export default function NamePlacementEditor({
     selectedField,
     samples,
     sampleSerial,
+    qrHasSideLabel,
     snapGuides,
     canvasWidthPx,
     canvasHeightPx,
@@ -639,6 +813,7 @@ export default function NamePlacementEditor({
     pageHeightPt,
     scale,
     fontsLoadedTick,
+    getCanvasFontString,
     measureFieldWidthPt,
   ]);
 
@@ -654,19 +829,20 @@ export default function NamePlacementEditor({
       // Check selected field's resize handles first
       if (selectedField && selectedField.enabled) {
         if (selectedField.kind === "qr") {
-          const { qrBoxPt } = computeQrFieldBoxPt(
+          const { totalBoxPt } = computeQrFieldBoxPt(
             selectedField,
             pageWidthPt,
             pageHeightPt,
-            true,
+            qrHasSideLabel,
           );
-          const hx = (qrBoxPt.x + qrBoxPt.width) * scale;
-          const hy = (pageHeightPt - qrBoxPt.y) * scale;
-          if (Math.abs(mouseXPx - hx) <= 12 && Math.abs(mouseYPx - hy) <= 12) {
+          const hx = (totalBoxPt.x + totalBoxPt.width) * scale;
+          const hy = (pageHeightPt - totalBoxPt.y) * scale;
+          if (Math.abs(mouseXPx - hx) <= 14 && Math.abs(mouseYPx - hy) <= 14) {
             dragRef.current = {
               kind: "resize-qr",
               fieldId: selectedField.id,
               startMouseXPx: mouseXPx,
+              startMouseYPx: mouseYPx,
               startSizePt: selectedField.sizePt,
             };
             canvas.setPointerCapture(e.pointerId);
@@ -681,6 +857,21 @@ export default function NamePlacementEditor({
           const rightPx = (boxPt.x + boxPt.width) * scale;
           const topPx = (pageHeightPt - boxPt.y - boxPt.height) * scale;
           const botPx = (pageHeightPt - boxPt.y) * scale;
+
+          // Bottom-right corner handle => resize font size
+          if (
+            Math.abs(mouseXPx - rightPx) <= 12 &&
+            Math.abs(mouseYPx - botPx) <= 12
+          ) {
+            dragRef.current = {
+              kind: "resize-text-font",
+              fieldId: selectedField.id,
+              startMouseYPx: mouseYPx,
+              startSizePt: selectedField.sizePt,
+            };
+            canvas.setPointerCapture(e.pointerId);
+            return;
+          }
 
           if (mouseYPx >= topPx - 6 && mouseYPx <= botPx + 6) {
             if (Math.abs(mouseXPx - leftPx) <= 10) {
@@ -709,8 +900,10 @@ export default function NamePlacementEditor({
         }
       }
 
-      // Hit-test all enabled fields (top-most / last in list first)
-      for (let i = fields.length - 1; i >= 0; i--) {
+      // Hit-test ALL enabled fields; prefer smallest bounding area so smaller
+      // layers (e.g., Identifier / Serial) overlapping Name are reliably clickable
+      const hits: Array<{ field: TemplateField; area: number; order: number }> = [];
+      for (let i = 0; i < fields.length; i++) {
         const f = fields[i];
         if (!f.enabled) continue;
 
@@ -724,7 +917,7 @@ export default function NamePlacementEditor({
             f,
             pageWidthPt,
             pageHeightPt,
-            true,
+            qrHasSideLabel,
           );
           leftPx = totalBoxPt.x * scale;
           rightPx = (totalBoxPt.x + totalBoxPt.width) * scale;
@@ -742,26 +935,42 @@ export default function NamePlacementEditor({
         }
 
         if (
-          mouseXPx >= leftPx - 4 &&
-          mouseXPx <= rightPx + 4 &&
-          mouseYPx >= topPx - 4 &&
-          mouseYPx <= botPx + 4
+          mouseXPx >= leftPx - 6 &&
+          mouseXPx <= rightPx + 6 &&
+          mouseYPx >= topPx - 6 &&
+          mouseYPx <= botPx + 6
         ) {
-          setSelectedFieldId(f.id);
-          dragRef.current = {
-            kind: "move",
-            fieldId: f.id,
-            startMouseXPx: mouseXPx,
-            startMouseYPx: mouseYPx,
-            startXPt: f.xPt,
-            startYPt: f.yPt,
-          };
-          canvas.setPointerCapture(e.pointerId);
-          return;
+          const area = Math.max(1, (rightPx - leftPx) * (botPx - topPx));
+          hits.push({ field: f, area, order: i });
         }
       }
+
+      if (hits.length > 0) {
+        hits.sort((a, b) => a.area - b.area || b.order - a.order);
+        const f = hits[0].field;
+        setSelectedFieldId(f.id);
+        setRightTab("properties");
+        dragRef.current = {
+          kind: "move",
+          fieldId: f.id,
+          startMouseXPx: mouseXPx,
+          startMouseYPx: mouseYPx,
+          startXPt: f.xPt,
+          startYPt: f.yPt,
+        };
+        canvas.setPointerCapture(e.pointerId);
+      }
     },
-    [fields, selectedField, samples, pageWidthPt, pageHeightPt, scale, measureFieldWidthPt],
+    [
+      fields,
+      selectedField,
+      samples,
+      qrHasSideLabel,
+      pageWidthPt,
+      pageHeightPt,
+      scale,
+      measureFieldWidthPt,
+    ],
   );
 
   const handlePointerMove = useCallback(
@@ -798,9 +1007,24 @@ export default function NamePlacementEditor({
 
       if (drag.kind === "resize-qr") {
         const dxPt = (mouseXPx - drag.startMouseXPx) / scale;
-        const nextSize = clampQrSizePt(drag.startSizePt + dxPt);
+        const dyPt = (mouseYPx - drag.startMouseYPx) / scale;
+        const deltaPt = Math.abs(dxPt) >= Math.abs(dyPt) ? dxPt : dyPt;
+        const nextSize = clampQrSizePt(drag.startSizePt + deltaPt, maxQrSizePt);
         updateField(drag.fieldId, (f) =>
           f.kind === "qr" ? { ...f, sizePt: nextSize } : f,
+        );
+        return;
+      }
+
+      if (drag.kind === "resize-text-font") {
+        const dyPt = (mouseYPx - drag.startMouseYPx) / scale;
+        const nextSize = Number(
+          Math.max(6, Math.min(maxFontSizePt, drag.startSizePt + dyPt)).toFixed(
+            1,
+          ),
+        );
+        updateField(drag.fieldId, (f) =>
+          f.kind !== "qr" ? { ...f, sizePt: nextSize } : f,
         );
         return;
       }
@@ -818,7 +1042,7 @@ export default function NamePlacementEditor({
         f.kind !== "qr" ? { ...f, maxWidthPt: nextW } : f,
       );
     },
-    [pageWidthPt, pageHeightPt, scale, updateField],
+    [pageWidthPt, pageHeightPt, maxFontSizePt, maxQrSizePt, scale, updateField],
   );
 
   const handlePointerUp = useCallback(
@@ -988,12 +1212,7 @@ export default function NamePlacementEditor({
                       type="checkbox"
                       aria-label={`Enable ${meta.displayLabel}`}
                       checked={f.enabled}
-                      onChange={(e) =>
-                        updateField(f.id, (cur) => ({
-                          ...cur,
-                          enabled: e.target.checked,
-                        }))
-                      }
+                      onChange={(e) => toggleFieldEnabled(f.id, e.target.checked)}
                       className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
                     />
                     <button
@@ -1074,30 +1293,51 @@ export default function NamePlacementEditor({
       {/* SELECTED FIELD PROPERTIES */}
       {rightTab === "properties" && selectedField && (
         <div className="space-y-3.5">
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-            <div>
-              <p className="text-xs font-bold text-slate-900">
-                {selectedField.label}
-              </p>
-              <p className="text-[11px] text-slate-500">
-                Drag on canvas or use Arrow keys (Shift = 10 pt)
-              </p>
+          {(() => {
+            const meta = getTemplateLayerDisplayMeta(
+              selectedField,
+              identifierLabel,
+            );
+            return (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-slate-900">
+                    {meta.displayLabel}
+                  </p>
+                  <p className="truncate text-[11px] text-slate-500">
+                    {meta.sourceTag}
+                  </p>
+                </div>
+                <label className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={selectedField.enabled}
+                    onChange={(e) =>
+                      toggleFieldEnabled(selectedField.id, e.target.checked)
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  />
+                  Visible
+                </label>
+              </div>
+            );
+          })()}
+
+          {!selectedField.enabled && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-xs text-indigo-950">
+              <span className="font-medium">
+                This layer is currently hidden.
+              </span>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => toggleFieldEnabled(selectedField.id, true)}
+              >
+                Show Layer
+              </Button>
             </div>
-            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <input
-                type="checkbox"
-                checked={selectedField.enabled}
-                onChange={(e) =>
-                  updateField(selectedField.id, (cur) => ({
-                    ...cur,
-                    enabled: e.target.checked,
-                  }))
-                }
-                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-              />
-              Visible
-            </label>
-          </div>
+          )}
 
           {selectedField.kind === "qr" ? (
             <div className="space-y-3">
@@ -1113,18 +1353,184 @@ export default function NamePlacementEditor({
                 <input
                   type="range"
                   min={MIN_QR_SIZE_PT}
-                  max={MAX_QR_SIZE_PT}
-                  value={selectedField.sizePt}
+                  max={maxQrSizePt}
+                  value={Math.min(maxQrSizePt, selectedField.sizePt)}
                   onChange={(e) =>
                     updateField(selectedField.id, (cur) =>
                       cur.kind === "qr"
-                        ? { ...cur, sizePt: clampQrSizePt(Number(e.target.value)) }
+                        ? {
+                          ...cur,
+                          sizePt: clampQrSizePt(
+                            Number(e.target.value),
+                            maxQrSizePt,
+                          ),
+                        }
                         : cur,
                     )
                   }
                   className="mt-1 w-full accent-indigo-600"
                 />
+                <div className="mt-1.5">
+                  <Input
+                    label={`Size (pt, ${MIN_QR_SIZE_PT}–${maxQrSizePt})`}
+                    type="number"
+                    min={MIN_QR_SIZE_PT}
+                    max={maxQrSizePt}
+                    value={selectedField.sizePt}
+                    onChange={(e) =>
+                      updateField(selectedField.id, (cur) =>
+                        cur.kind === "qr"
+                          ? {
+                            ...cur,
+                            sizePt: clampQrSizePt(
+                              Number(e.target.value) || MIN_QR_SIZE_PT,
+                              maxQrSizePt,
+                            ),
+                          }
+                          : cur,
+                      )
+                    }
+                  />
+                </div>
               </div>
+
+              {/* QR Foreground Color */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  QR Foreground Color
+                </label>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="color"
+                    aria-label="QR foreground color picker"
+                    value={selectedField.qrColor ?? "#000000"}
+                    onChange={(e) =>
+                      updateField(selectedField.id, (cur) =>
+                        cur.kind === "qr"
+                          ? { ...cur, qrColor: e.target.value.toUpperCase() }
+                          : cur,
+                      )
+                    }
+                    className="h-8 w-10 cursor-pointer rounded border border-slate-300"
+                  />
+                  <HexColorInput
+                    ariaLabel="QR foreground hex"
+                    value={selectedField.qrColor ?? "#000000"}
+                    onCommit={(hex) =>
+                      updateField(selectedField.id, (cur) =>
+                        cur.kind === "qr" ? { ...cur, qrColor: hex } : cur,
+                      )
+                    }
+                  />
+                  {QR_FG_PRESETS.map((c) => (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      title={c.label}
+                      onClick={() =>
+                        updateField(selectedField.id, (cur) =>
+                          cur.kind === "qr" ? { ...cur, qrColor: c.hex } : cur,
+                        )
+                      }
+                      className={`h-6 w-6 rounded-full border ${
+                        (selectedField.qrColor ?? "#000000").toUpperCase() ===
+                        c.hex
+                          ? "ring-2 ring-indigo-600 ring-offset-1 border-indigo-600"
+                          : "border-slate-300"
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              {/* QR Background Color + Transparent toggle */}
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    QR Background
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={
+                        (selectedField.qrBgColor ?? "#FFFFFF").toLowerCase() ===
+                        "transparent"
+                      }
+                      onChange={(e) =>
+                        updateField(selectedField.id, (cur) =>
+                          cur.kind === "qr"
+                            ? {
+                              ...cur,
+                              qrBgColor: e.target.checked
+                                ? "transparent"
+                                : "#FFFFFF",
+                            }
+                            : cur,
+                        )
+                      }
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                    />
+                    Transparent
+                  </label>
+                </div>
+                {(selectedField.qrBgColor ?? "#FFFFFF").toLowerCase() !==
+                  "transparent" && (
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="color"
+                      aria-label="QR background color picker"
+                      value={selectedField.qrBgColor ?? "#FFFFFF"}
+                      onChange={(e) =>
+                        updateField(selectedField.id, (cur) =>
+                          cur.kind === "qr"
+                            ? { ...cur, qrBgColor: e.target.value.toUpperCase() }
+                            : cur,
+                        )
+                      }
+                      className="h-8 w-10 cursor-pointer rounded border border-slate-300"
+                    />
+                    <HexColorInput
+                      ariaLabel="QR background hex"
+                      value={selectedField.qrBgColor ?? "#FFFFFF"}
+                      onCommit={(hex) =>
+                        updateField(selectedField.id, (cur) =>
+                          cur.kind === "qr" ? { ...cur, qrBgColor: hex } : cur,
+                        )
+                      }
+                    />
+                    {QR_BG_PRESETS.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        title={c.label}
+                        onClick={() =>
+                          updateField(selectedField.id, (cur) =>
+                            cur.kind === "qr" ? { ...cur, qrBgColor: c.hex } : cur,
+                          )
+                        }
+                        className={`h-6 w-6 rounded-full border ${
+                          (selectedField.qrBgColor ?? "#FFFFFF").toUpperCase() ===
+                          c.hex
+                            ? "ring-2 ring-indigo-600 ring-offset-1 border-indigo-600"
+                            : "border-slate-300"
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {hasLowQrContrast(
+                selectedField.qrColor,
+                selectedField.qrBgColor,
+              ) && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900">
+                  Low contrast between QR foreground and background — scanners
+                  may fail to read this code.
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2">
                 <Input
@@ -1244,7 +1650,7 @@ export default function NamePlacementEditor({
                   label="Font size (pt)"
                   type="number"
                   min={6}
-                  max={200}
+                  max={maxFontSizePt}
                   value={selectedField.sizePt}
                   onChange={(e) =>
                     updateField(selectedField.id, (cur) =>
@@ -1253,7 +1659,7 @@ export default function NamePlacementEditor({
                           ...cur,
                           sizePt: Math.max(
                             6,
-                            Math.min(200, Number(e.target.value) || 14),
+                            Math.min(maxFontSizePt, Number(e.target.value) || 14),
                           ),
                         }
                         : cur,
@@ -1284,6 +1690,15 @@ export default function NamePlacementEditor({
                   }
                 />
               </div>
+
+              {selectedTextMetrics?.wasShrunk && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900">
+                  Auto-shrunk to{" "}
+                  <strong>{Math.round(selectedTextMetrics.effectiveFontSizePt)} pt</strong>{" "}
+                  to fit Max width ({Math.round(selectedField.maxWidthPt)} pt) — increase
+                  Max width to make it bigger.
+                </p>
+              )}
 
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
@@ -1329,6 +1744,7 @@ export default function NamePlacementEditor({
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <input
                     type="color"
+                    aria-label="Text color picker"
                     value={selectedField.color}
                     onChange={(e) =>
                       updateField(selectedField.id, (cur) =>
@@ -1338,6 +1754,15 @@ export default function NamePlacementEditor({
                       )
                     }
                     className="h-8 w-10 cursor-pointer rounded border border-slate-300"
+                  />
+                  <HexColorInput
+                    ariaLabel="Text color hex"
+                    value={selectedField.color}
+                    onCommit={(hex) =>
+                      updateField(selectedField.id, (cur) =>
+                        cur.kind !== "qr" ? { ...cur, color: hex } : cur,
+                      )
+                    }
                   />
                   {COLOR_PRESETS.map((c) => (
                     <button
@@ -1349,7 +1774,11 @@ export default function NamePlacementEditor({
                           cur.kind !== "qr" ? { ...cur, color: c.hex } : cur,
                         )
                       }
-                      className="h-6 w-6 rounded-full border border-slate-300"
+                      className={`h-6 w-6 rounded-full border ${
+                        selectedField.color.toUpperCase() === c.hex
+                          ? "ring-2 ring-indigo-600 ring-offset-1 border-indigo-600"
+                          : "border-slate-300"
+                      }`}
                       style={{ backgroundColor: c.hex }}
                     />
                   ))}

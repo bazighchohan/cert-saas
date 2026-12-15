@@ -278,4 +278,105 @@ describe("generateCertificate()", () => {
       );
     }
   });
+
+  it("renders name, identifier, and serial with bold/font/size/color and avoids double-stamping serial beside QR", async () => {
+    const detailed = await generateCertificateDetailed({
+      templateBytes,
+      fullName: "Bilal Ahmed",
+      identifier: "2026-CS-104",
+      serialNumber: "CERT-9K2M-4PXA",
+      verifyCode: "VERIFY1234567890",
+      config: makeConfig({
+        certificateType: {
+          ...BASE_CERT_TYPE_ROW,
+          fields: [
+            {
+              id: "field-name",
+              kind: "name",
+              label: "Attendee Name",
+              enabled: true,
+              xPt: 420,
+              yPt: 300,
+              maxWidthPt: 460,
+              font: "times",
+              bold: true,
+              sizePt: 42,
+              color: "#FFFFFF",
+              align: "center",
+            },
+            {
+              id: "field-identifier",
+              kind: "identifier",
+              label: "Registration No",
+              enabled: true,
+              xPt: 420,
+              yPt: 230,
+              maxWidthPt: 300,
+              font: "lato",
+              bold: true,
+              sizePt: 20,
+              color: "#FACC15",
+              align: "center",
+            },
+            {
+              id: "field-serial",
+              kind: "serial",
+              label: "Serial Number",
+              enabled: true,
+              xPt: 110,
+              yPt: 60,
+              maxWidthPt: 240,
+              font: "lato",
+              bold: true,
+              sizePt: 16,
+              color: "#FFFFFF",
+              align: "left",
+            },
+            {
+              id: "field-qr",
+              kind: "qr",
+              label: "Verification QR",
+              enabled: true,
+              xPt: 700,
+              yPt: 40,
+              sizePt: 88,
+              qrColor: "#FFFFFF",
+              qrBgColor: "transparent",
+            },
+          ],
+        },
+      }),
+    });
+
+    const nameMeta = detailed.renderedFields.find((f) => f.kind === "name");
+    const idMeta = detailed.renderedFields.find((f) => f.kind === "identifier");
+    const serialMeta = detailed.renderedFields.find((f) => f.kind === "serial");
+    const qrMeta = detailed.renderedFields.find((f) => f.kind === "qr");
+
+    assert.ok(nameMeta && idMeta && serialMeta && qrMeta);
+    assert.equal(nameMeta.bold, true);
+    assert.equal(nameMeta.color, "#FFFFFF");
+    assert.equal(nameMeta.font, "times");
+    assert.equal(nameMeta.effectiveFontSizePt, 42);
+
+    assert.equal(idMeta.bold, true);
+    assert.equal(idMeta.color, "#FACC15");
+    assert.equal(idMeta.font, "lato");
+    assert.equal(idMeta.effectiveFontSizePt, 20);
+
+    assert.equal(serialMeta.bold, true);
+    assert.equal(serialMeta.color, "#FFFFFF");
+    assert.equal(serialMeta.font, "lato");
+    assert.equal(serialMeta.effectiveFontSizePt, 16);
+
+    // QR must be strict 1:1 square with no side serial strip and custom colors
+    assert.equal(qrMeta.qrHasSideLabel, false);
+    assert.equal(qrMeta.qrColor, "#FFFFFF");
+    assert.equal(qrMeta.qrBgColor, "transparent");
+    assert.ok(
+      Math.abs(qrMeta.boxPt.width - qrMeta.boxPt.height) <= 0.5,
+      `Expected 1:1 square QR, got ${qrMeta.boxPt.width}x${qrMeta.boxPt.height}`,
+    );
+    assert.ok(detailed.pdfBytes.byteLength < 300 * 1024);
+  });
 });

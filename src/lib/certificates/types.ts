@@ -96,6 +96,12 @@ export interface RenderedTemplateFieldMeta {
   textDrawXPt?: number;
   baselineYPt?: number;
   effectiveFontSizePt?: number;
+  bold?: boolean;
+  color?: string;
+  font?: string;
+  qrColor?: string;
+  qrBgColor?: string;
+  qrHasSideLabel?: boolean;
 }
 
 export interface GenerateCertificateDetailedResult {

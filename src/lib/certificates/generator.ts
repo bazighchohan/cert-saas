@@ -21,7 +21,7 @@ import {
   type QrPosition,
   type RenderedTemplateFieldMeta,
 } from "./types";
-import { clampQrSizePt, type RectPt } from "./serial";
+import { clampQrSizePt, getMaxQrSizePt, type RectPt } from "./serial";
 
 export function hexToRgbNormalized(hex: string | undefined | null): [number, number, number] {
   const clean = (hex ?? "").trim().replace(/^#/, "");
@@ -113,7 +113,7 @@ function readPositioningFromRow(row: CertificateTypePositioningRow): NormalizedR
   }
 
   const rawSize = numOrNull(row.nameSize ?? row.name_size) ?? 34;
-  const nameSizePt = Math.max(4, Math.min(300, rawSize));
+  const nameSizePt = Math.max(4, Math.min(1000, rawSize));
 
   const alignRaw = String(row.nameAlign ?? row.name_align ?? "center").toLowerCase();
   const nameAlign: "left" | "center" | "right" =
@@ -195,36 +195,66 @@ export async function generateCertificateDetailed({
   const embeddedFonts = new Map<string, PDFFont>();
   const allMissingChars = new Set<string>();
 
+  function isWinAnsiLatin(text: string): boolean {
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (code > 0xff) return false;
+    }
+    return true;
+  }
+
   async function embedFontForText(
     text: string,
     fontId: string,
     bold: boolean,
     sizePt: number,
-  ): Promise<PDFFont> {
+  ): Promise<{ font: PDFFont; syntheticBold: boolean }> {
     const glyphCheck = await checkEmbeddedFontGlyphs(text, fontId, bold);
     for (const ch of glyphCheck.missingChars) {
       allMissingChars.add(ch);
     }
     const effectiveFontId = glyphCheck.supported ? fontId : "amiri";
+    const resolvedDef = resolveCuratedFont(effectiveFontId);
+
+    // Times & Georgia bundle Bold TTFs only; for non-bold Latin text use
+    // StandardFonts.TimesRoman so bold=false vs bold=true is genuinely distinct.
+    if (
+      !bold &&
+      (resolvedDef.id === "times" || resolvedDef.id === "georgia") &&
+      isWinAnsiLatin(text)
+    ) {
+      const stdKey = `std:${StandardFonts.TimesRoman}`;
+      let stdFont = embeddedFonts.get(stdKey);
+      if (!stdFont) {
+        stdFont = await pdf.embedFont(StandardFonts.TimesRoman);
+        embeddedFonts.set(stdKey, stdFont);
+      }
+      return { font: stdFont, syntheticBold: false };
+    }
+
     const fontFile = getFontFileForStyle(effectiveFontId, bold);
     const cacheKey = `${fontFile}:${glyphCheck.supported ? "sub" : "full"}`;
-    const existing = embeddedFonts.get(cacheKey);
-    if (existing) return existing;
-
-    const fontBytes = await getCachedFontBytes(fontFile);
-    let font: PDFFont;
-    if (fontBytes) {
-      try {
-        font = await pdf.embedFont(fontBytes, { subset: true });
-        font.widthOfTextAtSize(text, sizePt);
-      } catch {
-        font = await pdf.embedFont(fontBytes, { subset: false });
+    let font = embeddedFonts.get(cacheKey);
+    if (!font) {
+      const fontBytes = await getCachedFontBytes(fontFile);
+      if (fontBytes) {
+        try {
+          font = await pdf.embedFont(fontBytes, { subset: true });
+          font.widthOfTextAtSize(text, sizePt);
+        } catch {
+          font = await pdf.embedFont(fontBytes, { subset: false });
+        }
+      } else {
+        font = await pdf.embedFont(
+          bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica,
+        );
       }
-    } else {
-      font = await pdf.embedFont(StandardFonts.HelveticaBold);
+      embeddedFonts.set(cacheKey, font);
     }
-    embeddedFonts.set(cacheKey, font);
-    return font;
+
+    // Great Vibes ships a single Regular TTF — simulate bold via a micro-offset pass
+    const syntheticBold = bold && resolvedDef.id === "great-vibes";
+    return { font, syntheticBold };
   }
 
   const renderedFields: RenderedTemplateFieldMeta[] = [];
@@ -261,7 +291,7 @@ export async function generateCertificateDetailed({
     }
     if (!value) continue;
 
-    const font = await embedFontForText(
+    const { font, syntheticBold } = await embedFontForText(
       value,
       field.font,
       field.bold,
@@ -287,6 +317,16 @@ export async function generateCertificateDetailed({
       font,
       color: rgb(r, g, b),
     });
+    if (syntheticBold) {
+      const offsetPt = Math.max(0.35, computed.effectiveFontSizePt * 0.016);
+      page.drawText(value, {
+        x: computed.textDrawXPt + offsetPt,
+        y: computed.baselineYPt,
+        size: computed.effectiveFontSizePt,
+        font,
+        color: rgb(r, g, b),
+      });
+    }
 
     const boxPt: RectPt = {
       x: Number(computed.textDrawXPt.toFixed(2)),
@@ -302,6 +342,9 @@ export async function generateCertificateDetailed({
       textDrawXPt: computed.textDrawXPt,
       baselineYPt: computed.baselineYPt,
       effectiveFontSizePt: computed.effectiveFontSizePt,
+      bold: field.bold,
+      color: field.color,
+      font: field.font,
     });
 
     if (field.kind === "name") {
@@ -335,11 +378,13 @@ export async function generateCertificateDetailed({
       ? rawPos
       : "bottom-right";
 
+  const maxQrSizePt = getMaxQrSizePt(pageWidthPt, pageHeightPt);
   const resolvedQrSizePt = clampQrSizePt(
     hasExplicitFields && qrField
       ? qrField.sizePt
       : (config.qrSizePt ??
         (ct.qrSizePt ?? (ct.qr_size != null ? Number(ct.qr_size) : undefined))),
+    maxQrSizePt,
   );
   const resolvedQrXPt =
     hasExplicitFields && qrField
@@ -351,6 +396,16 @@ export async function generateCertificateDetailed({
       ? qrField.yPt
       : (config.qrYPt ??
         (ct.qrYPt ?? (ct.qr_y != null ? Number(ct.qr_y) : null)));
+
+  // Only draw the legacy beside-QR serial strip when no standalone `serial`
+  // layer exists in `fields`.
+  const hasSerialLayer =
+    hasExplicitFields && fields.some((f) => f.kind === "serial");
+  const qrHasSideLabel = !hasSerialLayer;
+  const resolvedQrColor =
+    hasExplicitFields && qrField?.qrColor ? qrField.qrColor : "#000000";
+  const resolvedQrBgColor =
+    hasExplicitFields && qrField?.qrBgColor ? qrField.qrBgColor : "#FFFFFF";
 
   const trimmedVerifyCode = verifyCode?.trim() ?? "";
   const shouldStampQr = Boolean(resolvedShowQr && trimmedVerifyCode);
@@ -366,12 +421,18 @@ export async function generateCertificateDetailed({
       customXPt: resolvedQrXPt,
       customYPt: resolvedQrYPt,
       qrSizePt: resolvedQrSizePt,
+      hasSideLabel: qrHasSideLabel,
+      qrColor: resolvedQrColor,
+      qrBgColor: resolvedQrBgColor,
     });
     if (qrField && qrBoxPt) {
       renderedFields.push({
         id: qrField.id,
         kind: "qr",
         boxPt: qrBoxPt,
+        qrColor: resolvedQrColor,
+        qrBgColor: resolvedQrBgColor,
+        qrHasSideLabel,
       });
     }
   }

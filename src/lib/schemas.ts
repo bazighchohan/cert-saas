@@ -239,7 +239,7 @@ export const TemplateFieldSchema = z.discriminatedUnion("kind", [
     maxWidthPt: z.number().finite().min(20).max(10_000),
     font: z.string().trim().min(1).max(80),
     bold: z.boolean(),
-    sizePt: z.number().finite().min(4).max(300),
+    sizePt: z.number().finite().min(4).max(1_000),
     color: z
       .string()
       .regex(/^#[0-9A-Fa-f]{6}$/, "Color must be a 6-digit hex code."),
@@ -253,7 +253,18 @@ export const TemplateFieldSchema = z.discriminatedUnion("kind", [
     enabled: z.boolean(),
     xPt: z.number().finite().min(0).max(10_000),
     yPt: z.number().finite().min(0).max(10_000),
-    sizePt: z.number().finite().min(57).max(180),
+    sizePt: z.number().finite().min(57).max(2_000),
+    qrColor: z
+      .string()
+      .regex(/^#[0-9A-Fa-f]{6}$/, "QR color must be a 6-digit hex code.")
+      .optional(),
+    qrBgColor: z
+      .string()
+      .refine(
+        (v) => v.toLowerCase() === "transparent" || /^#[0-9A-Fa-f]{6}$/.test(v),
+        "QR background must be 'transparent' or a 6-digit hex code.",
+      )
+      .optional(),
   }),
 ]);
 
@@ -265,7 +276,7 @@ export const SaveNamePlacementSchema = z.object({
   maxNameWidthPt: z.number().finite().min(10).max(10_000),
   nameFont: z.string().trim().min(1).max(80),
   nameBold: z.boolean(),
-  nameSizePt: z.number().finite().min(4).max(300),
+  nameSizePt: z.number().finite().min(4).max(1_000),
   nameColor: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/, "Color must be a 6-digit hex code."),
@@ -274,7 +285,7 @@ export const SaveNamePlacementSchema = z.object({
   qrPosition: z
     .enum(["bottom-right", "bottom-left", "top-right", "top-left", "custom"])
     .optional(),
-  qrSizePt: z.number().finite().min(57).max(180).optional(),
+  qrSizePt: z.number().finite().min(57).max(2_000).optional(),
   qrXPt: z.number().finite().min(0).max(10_000).nullable().optional(),
   qrYPt: z.number().finite().min(0).max(10_000).nullable().optional(),
   fields: z.array(TemplateFieldSchema).max(25).optional(),
@@ -290,7 +301,7 @@ export const TestPdfBodySchema = z.object({
   maxNameWidthPt: z.number().finite().min(10).max(10_000).optional(),
   nameFont: z.string().trim().max(80).optional(),
   nameBold: z.boolean().optional(),
-  nameSizePt: z.number().finite().min(4).max(300).optional(),
+  nameSizePt: z.number().finite().min(4).max(1_000).optional(),
   nameColor: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/)
@@ -300,7 +311,7 @@ export const TestPdfBodySchema = z.object({
   qrPosition: z
     .enum(["bottom-right", "bottom-left", "top-right", "top-left", "custom"])
     .optional(),
-  qrSizePt: z.number().finite().min(57).max(180).optional(),
+  qrSizePt: z.number().finite().min(57).max(2_000).optional(),
   qrXPt: z.number().finite().min(0).max(10_000).nullable().optional(),
   qrYPt: z.number().finite().min(0).max(10_000).nullable().optional(),
   fields: z.array(TemplateFieldSchema).max(25).optional(),

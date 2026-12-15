@@ -200,7 +200,7 @@ export function computeNamePlacementPt(
   measureWidthAtSizePt: (fontSizePt: number) => number,
 ): ComputedTextPlacementPt {
   const maxW = Math.max(10, placement.maxNameWidthPt);
-  const baseSize = Math.max(4, Math.min(300, placement.nameSizePt));
+  const baseSize = Math.max(4, Math.min(1000, placement.nameSizePt));
   const naturalWidth = measureWidthAtSizePt(baseSize);
 
   let effectiveFontSizePt = baseSize;

@@ -12,14 +12,27 @@ export const MIN_QR_SIZE_PT = 57;
 export const DEFAULT_QR_SIZE_PT = 64;
 export const MAX_QR_SIZE_PT = 180;
 
+export function getMaxQrSizePt(pageWidthPt: number, pageHeightPt: number): number {
+  const minDim = Math.min(pageWidthPt || 595, pageHeightPt || 595);
+  return Math.max(MAX_QR_SIZE_PT, Math.round(minDim * 0.5));
+}
+
+export function getMaxFontSizePt(pageHeightPt: number): number {
+  return Math.max(240, Math.round((pageHeightPt || 595) * 0.25));
+}
+
 export function ptToCm(pt: number): number {
   return Number(((pt / 72) * 2.54).toFixed(2));
 }
 
-export function clampQrSizePt(raw: number | null | undefined): number {
+export function clampQrSizePt(
+  raw: number | null | undefined,
+  maxSizePt = MAX_QR_SIZE_PT,
+): number {
   const n = Number(raw);
   if (!Number.isFinite(n)) return DEFAULT_QR_SIZE_PT;
-  return Math.max(MIN_QR_SIZE_PT, Math.min(MAX_QR_SIZE_PT, Number(n.toFixed(2))));
+  const hi = Math.max(MIN_QR_SIZE_PT, maxSizePt);
+  return Math.max(MIN_QR_SIZE_PT, Math.min(hi, Number(n.toFixed(2))));
 }
 
 /**
@@ -79,7 +92,8 @@ export function computeQrStampLayout(input: {
   qrSizePt?: number | null;
   hasSideLabel?: boolean;
 }): QrStampLayoutPt {
-  const qrSize = clampQrSizePt(input.qrSizePt);
+  const maxQr = getMaxQrSizePt(input.pageWidthPt, input.pageHeightPt);
+  const qrSize = clampQrSizePt(input.qrSizePt, maxQr);
   const quietZone = 4;
   const margin = 24;
   const hasSide = input.hasSideLabel !== false;
