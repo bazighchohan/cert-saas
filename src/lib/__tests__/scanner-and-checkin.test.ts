@@ -137,3 +137,42 @@ describe("Scanner verification & check-in state machine", () => {
     }
   });
 });
+
+import { isAllowedScannerNextPath } from "@/lib/app-url";
+
+describe("Org-branded /[orgSlug]/scan routing and scanner next-redirect confinement", () => {
+  it("allows valid scanner destinations and rejects open redirects or non-scanner dashboard paths", () => {
+    const evId = "11111111-1111-4111-8111-111111111111";
+    assert.equal(isAllowedScannerNextPath("/scan"), true);
+    assert.equal(isAllowedScannerNextPath("/acm/scan"), true);
+    assert.equal(isAllowedScannerNextPath(`/dashboard/events/${evId}/scan`), true);
+    assert.equal(isAllowedScannerNextPath("/dashboard"), false);
+    assert.equal(isAllowedScannerNextPath("/dashboard/settings/staff"), false);
+    assert.equal(isAllowedScannerNextPath("/admin/scan"), false);
+    assert.equal(isAllowedScannerNextPath("//evil.com"), false);
+
+    // Proxy login redirect honors safe /acm/scan for scanner role
+    const validGate = evaluateProxyAccessGate({
+      pathname: "/login",
+      isLoggedIn: true,
+      isSuperAdmin: false,
+      hasOrg: true,
+      orgStatus: "active",
+      memberRole: "scanner",
+      requestedNext: "/acm/scan",
+    });
+    assert.deepEqual(validGate, { action: "redirect", destination: "/acm/scan" });
+
+    // Proxy login redirect blocks open redirect //evil.com and falls back to /scan
+    const evilGate = evaluateProxyAccessGate({
+      pathname: "/login",
+      isLoggedIn: true,
+      isSuperAdmin: false,
+      hasOrg: true,
+      orgStatus: "active",
+      memberRole: "scanner",
+      requestedNext: "//evil.com",
+    });
+    assert.deepEqual(evilGate, { action: "redirect", destination: "/scan" });
+  });
+});

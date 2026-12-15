@@ -356,6 +356,14 @@ export const BulkDeleteAttendeesInputSchema = z.object({
   attendeeIds: z.array(UuidSchema).min(1).max(5000),
 });
 
+export const BulkDownloadBodySchema = z.object({
+  certificateTypeId: UuidSchema.optional(),
+  excludeRevoked: z.boolean().optional().default(true),
+  attendeeIds: z.array(UuidSchema).max(250).optional(),
+  offset: z.number().int().min(0).max(50_000).optional().default(0),
+  limit: z.number().int().min(1).max(250).optional().default(250),
+});
+
 export const SetAttendeeCertTypeInputSchema = z.object({
   eventId: UuidSchema,
   attendeeId: UuidSchema,
@@ -405,6 +413,12 @@ export const ImportPreviewBodySchema = z.object({
 
 export const ImportConfirmBodySchema = z.object({
   mode: z.enum(["skip", "update"]).default("skip"),
+  identifierLabel: z
+    .string()
+    .trim()
+    .min(1, "Identifier label must be between 1 and 60 characters.")
+    .max(60, "Identifier label must be between 1 and 60 characters.")
+    .optional(),
   preparedRows: z
     .array(
       z.object({

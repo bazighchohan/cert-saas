@@ -555,6 +555,20 @@ export default function AttendeesTabClient({
               + Top up
             </Link>
             <a
+              href={`/api/dashboard/events/${eventId}/attendees/export?format=csv`}
+              download
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+            >
+              ⬇ Export Roster &amp; Serials (CSV)
+            </a>
+            <a
+              href={`/api/dashboard/events/${eventId}/attendees/export?format=xlsx`}
+              download
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+            >
+              ⬇ Excel
+            </a>
+            <a
               href={`/api/dashboard/events/${eventId}/import/sample-csv`}
               download
               className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50"
@@ -710,7 +724,7 @@ export default function AttendeesTabClient({
             type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder={`Search by ${identifierLabel.toLowerCase()}, name, email, or note...`}
+            placeholder={`Search by ${identifierLabel.toLowerCase()}, name, email, or serial...`}
             className="block w-full max-w-md rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 sm:text-sm"
           />
           {searchInput && (
@@ -894,6 +908,9 @@ export default function AttendeesTabClient({
                     Certificate Types
                   </th>
                   <th scope="col" className="px-4 py-3">
+                    Serial Number(s)
+                  </th>
+                  <th scope="col" className="px-4 py-3">
                     <button
                       type="button"
                       onClick={() => toggleSort("downloads")}
@@ -926,7 +943,7 @@ export default function AttendeesTabClient({
                 {loading ? (
                   <tr>
                     <td
-                      colSpan={9}
+                      colSpan={10}
                       className="px-6 py-10 text-center text-xs font-medium text-slate-500"
                     >
                       Loading attendees...
@@ -935,7 +952,7 @@ export default function AttendeesTabClient({
                 ) : attendees.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={9}
+                      colSpan={10}
                       className="px-6 py-10 text-center text-xs text-slate-500"
                     >
                       No attendees match your current search or filter.
@@ -1070,6 +1087,65 @@ export default function AttendeesTabClient({
                                   </label>
                                 );
                               })}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Serial Number(s) + Check-In / Revoked badges */}
+                        <td className="px-4 py-3 align-top">
+                          {row.certificates.length === 0 ? (
+                            <span className="text-xs text-slate-400">—</span>
+                          ) : (
+                            <div className="space-y-1.5">
+                              {row.certificates.map((cert) => (
+                                <div
+                                  key={cert.id}
+                                  className="flex flex-wrap items-center gap-1"
+                                >
+                                  {cert.serialNumber ? (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800 ring-1 ring-slate-200">
+                                      <span>{cert.serialNumber}</span>
+                                      <button
+                                        type="button"
+                                        title={`Copy ${cert.serialNumber}`}
+                                        onClick={() => {
+                                          void navigator.clipboard
+                                            ?.writeText(cert.serialNumber!)
+                                            .then(() =>
+                                              showToast(
+                                                `Copied ${cert.serialNumber}`,
+                                                "success",
+                                              ),
+                                            )
+                                            .catch(() =>
+                                              showToast(
+                                                "Failed to copy serial.",
+                                                "error",
+                                              ),
+                                            );
+                                        }}
+                                        className="ml-0.5 text-[10px] font-sans font-semibold text-indigo-600 hover:underline"
+                                      >
+                                        Copy
+                                      </button>
+                                    </span>
+                                  ) : (
+                                    <span className="font-mono text-[11px] text-slate-400">
+                                      —
+                                    </span>
+                                  )}
+                                  {cert.checkedInAt && (
+                                    <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                                      Checked in
+                                    </span>
+                                  )}
+                                  {cert.revokedAt && (
+                                    <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700 ring-1 ring-red-200">
+                                      REVOKED
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
                             </div>
                           )}
                         </td>

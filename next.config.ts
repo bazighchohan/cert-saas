@@ -76,6 +76,10 @@ const nextConfig: NextConfig = {
       "./public/samples/blank-template.pdf",
       "./public/fonts/**/*",
     ],
+    "/api/dashboard/events/[eventId]/bulk-download": [
+      "./public/samples/blank-template.pdf",
+      "./public/fonts/**/*",
+    ],
   },
   async headers() {
     return [

@@ -221,3 +221,52 @@ describe("Staff roles & canonical permission matrix", () => {
     );
   });
 });
+
+import {
+  buildEventScanUrl,
+  buildOrgScanUrl,
+  buildOrgStaffLoginUrl,
+  isValidOrgScanSlug,
+  sanitizeSafeNextPath,
+} from "@/lib/app-url";
+
+describe("Staff & Org-branded URL helpers and safe next redirect validation", () => {
+  it("always produces full absolute URLs for staff login and org/event scan links", () => {
+    const loginUrl = buildOrgStaffLoginUrl("acm", "https://example.org");
+    const scanUrl = buildOrgScanUrl("acm", "https://example.org");
+    const eventScanUrl = buildEventScanUrl(
+      "11111111-1111-4111-8111-111111111111",
+      "https://example.org",
+    );
+
+    assert.match(loginUrl, /^https?:\/\/.+\/o\/acm\/login$/);
+    assert.match(scanUrl, /^https?:\/\/.+\/acm\/scan$/);
+    assert.match(
+      eventScanUrl,
+      /^https?:\/\/.+\/dashboard\/events\/11111111-1111-4111-8111-111111111111\/scan$/,
+    );
+  });
+
+  it("validates orgScan slugs against reserved routes and rejects open redirects in next", () => {
+    assert.equal(isValidOrgScanSlug("acm"), true);
+    assert.equal(isValidOrgScanSlug("fast-cs-2026"), true);
+    assert.equal(isValidOrgScanSlug("dashboard"), false);
+    assert.equal(isValidOrgScanSlug("admin"), false);
+    assert.equal(isValidOrgScanSlug("scan"), false);
+    assert.equal(isValidOrgScanSlug("staff"), false);
+    assert.equal(isValidOrgScanSlug("sample-event"), false);
+
+    assert.equal(sanitizeSafeNextPath("/acm/scan", "/dashboard"), "/acm/scan");
+    assert.equal(sanitizeSafeNextPath("//evil.com", "/dashboard"), "/dashboard");
+    assert.equal(sanitizeSafeNextPath("/\\evil.com", "/dashboard"), "/dashboard");
+    assert.equal(
+      sanitizeSafeNextPath("https://evil.com/phish", "/dashboard"),
+      "/dashboard",
+    );
+    assert.equal(
+      sanitizeSafeNextPath("/acm/scan\r\nSet-Cookie: x=1", "/dashboard"),
+      "/dashboard",
+    );
+    assert.equal(sanitizeSafeNextPath("/login?next=/x", "/dashboard"), "/dashboard");
+  });
+});

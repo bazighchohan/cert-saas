@@ -8,7 +8,12 @@ import ForceChangePasswordClient from "./ForceChangePasswordClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function ForceChangePasswordPage() {
+export default async function ForceChangePasswordPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const query = await searchParams;
   const user = await getCurrentUser();
   if (!user) {
     redirect("/staff/login");
@@ -39,7 +44,7 @@ export default async function ForceChangePasswordPage() {
           </p>
         </div>
 
-        <ForceChangePasswordClient />
+        <ForceChangePasswordClient nextPath={query.next} />
 
         <form action={logoutAction} className="mt-5 text-center">
           <button

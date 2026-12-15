@@ -15,6 +15,7 @@ import {
   updateEventOverviewAction,
   updateEventSettingsAction,
 } from "@/app/dashboard/events/actions";
+import type { TemplateSampleAttendee } from "@/lib/certificates/fields";
 import type { EventDetail } from "@/lib/dashboard-data";
 import {
   defaultDownloadLimitForDocumentType,
@@ -25,9 +26,15 @@ import {
 import { validateEventSlug } from "@/lib/event-validation";
 import { formatExpiryCountdown } from "@/lib/pricing";
 import AttendeesTabClient from "./AttendeesTabClient";
+import BulkDownloadModal from "./BulkDownloadModal";
 import DownloadsTabClient from "./DownloadsTabClient";
+import EventScannersCard, {
+  type EventScannerMember,
+} from "./EventScannersCard";
 import TemplateTabClient from "./TemplateTabClient";
 import VerificationsTabClient from "./VerificationsTabClient";
+
+export type { EventScannerMember };
 
 export type EventTab =
   | "overview"
@@ -57,14 +64,25 @@ const IDENTIFIER_PRESETS = [
 export default function EventWorkspaceClient({
   event,
   initialTab = "overview",
+  orgSlug,
+  canManageStaff = false,
+  canBulkDownload = false,
+  eventScanners = [],
+  sampleAttendees = [],
 }: {
   event: EventDetail;
   initialTab?: EventTab;
+  orgSlug?: string;
+  canManageStaff?: boolean;
+  canBulkDownload?: boolean;
+  eventScanners?: EventScannerMember[];
+  sampleAttendees?: TemplateSampleAttendee[];
 }) {
   const router = useRouter();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<EventTab>(initialTab);
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
 
   // Overview form state
   const [title, setTitle] = useState(event.title);
@@ -375,6 +393,16 @@ export default function EventWorkspaceClient({
           >
             {docLabels.topUpButtonLabel}
           </Link>
+          {canBulkDownload && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setBulkModalOpen(true)}
+            >
+              📦 Bulk Download {docLabels.plural}
+            </Button>
+          )}
           <Button
             variant={released ? "secondary" : "primary"}
             size="sm"
@@ -468,6 +496,15 @@ export default function EventWorkspaceClient({
               </p>
             </div>
           </div>
+
+          {canManageStaff && orgSlug && (
+            <EventScannersCard
+              eventId={event.id}
+              eventTitle={event.title}
+              orgSlug={orgSlug}
+              scanners={eventScanners}
+            />
+          )}
 
           {/* Edit event details form */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
@@ -579,6 +616,8 @@ export default function EventWorkspaceClient({
           initialTypes={event.certificateTypes}
           maxTypesPerEvent={event.maxCertificateTypesPerEvent}
           planName={event.packageLabel}
+          identifierLabel={event.identifierLabel}
+          sampleAttendees={sampleAttendees}
         />
       )}
 
@@ -1077,6 +1116,18 @@ export default function EventWorkspaceClient({
           </div>
         </form>
       </Modal>
+
+      {/* Bulk Download ZIP Modal (gated by certificates.bulk_download) */}
+      {canBulkDownload && (
+        <BulkDownloadModal
+          open={bulkModalOpen}
+          onClose={() => setBulkModalOpen(false)}
+          eventId={event.id}
+          identifierLabel={event.identifierLabel}
+          certificateTypes={event.certificateTypes}
+          docLabels={docLabels}
+        />
+      )}
     </div>
   );
 }

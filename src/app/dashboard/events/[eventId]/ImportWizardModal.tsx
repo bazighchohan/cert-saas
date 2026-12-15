@@ -69,6 +69,10 @@ export default function ImportWizardModal({
   const [duplicateMode, setDuplicateMode] = useState<"skip" | "update">("skip");
 
   // Step 4 progress & completion state
+  const [useHeaderAsIdentifierLabel, setUseHeaderAsIdentifierLabel] =
+    useState(true);
+  const [customIdentifierLabel, setCustomIdentifierLabel] =
+    useState<string>("");
   const [progressPercent, setProgressPercent] = useState(0);
   const [progressMessage, setProgressMessage] = useState("");
   const [doneSummary, setDoneSummary] = useState<ImportDoneSummary | null>(
@@ -83,6 +87,8 @@ export default function ImportWizardModal({
     setReport(null);
     setErrorCsv(null);
     setDuplicateMode("skip");
+    setUseHeaderAsIdentifierLabel(true);
+    setCustomIdentifierLabel("");
     setProgressPercent(0);
     setProgressMessage("");
     setDoneSummary(null);
@@ -142,6 +148,10 @@ export default function ImportWizardModal({
 
       if (data.suggestedMapping) {
         setMapping(data.suggestedMapping);
+        const suggestedIdIdx = data.suggestedMapping.identifierCol;
+        if (suggestedIdIdx !== null && data.headers[suggestedIdIdx]) {
+          setCustomIdentifierLabel(data.headers[suggestedIdIdx].trim().slice(0, 60));
+        }
       }
 
       setStep("map");
@@ -247,6 +257,14 @@ export default function ImportWizardModal({
           body: JSON.stringify({
             preparedRows: report.preparedRows,
             mode: duplicateMode,
+            ...(useHeaderAsIdentifierLabel &&
+            effectiveIdentifierHeaderLabel.trim()
+              ? {
+                  identifierLabel: effectiveIdentifierHeaderLabel
+                    .trim()
+                    .slice(0, 60),
+                }
+              : {}),
           }),
         },
       );
@@ -331,16 +349,24 @@ export default function ImportWizardModal({
     onChange: (colIdx: number | null) => void,
     required = false,
     emptyLabel = "— Do not import —",
+    layerBadge?: string,
   ) {
     if (!parsed) return null;
     return (
       <div>
-        <label
-          htmlFor={id}
-          className="mb-1 block text-xs font-semibold text-slate-700"
-        >
-          {label} {required && <span className="text-red-600">*</span>}
-        </label>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+          <label
+            htmlFor={id}
+            className="block text-xs font-semibold text-slate-700"
+          >
+            {label} {required && <span className="text-red-600">*</span>}
+          </label>
+          {layerBadge && (
+            <span className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+              {layerBadge}
+            </span>
+          )}
+        </div>
         <select
           id={id}
           value={value === null ? "" : String(value)}
@@ -361,6 +387,13 @@ export default function ImportWizardModal({
       </div>
     );
   }
+
+  const selectedIdentifierHeader =
+    parsed && mapping.identifierCol !== null
+      ? (parsed.headers[mapping.identifierCol] ?? "").trim()
+      : "";
+  const effectiveIdentifierHeaderLabel =
+    customIdentifierLabel.trim() || selectedIdentifierHeader;
 
   const activeQuota = report ? report.quotaByMode[duplicateMode] : null;
   const canConfirmImport =
@@ -498,8 +531,15 @@ export default function ImportWizardModal({
                 "map-identifier",
                 identifierLabel,
                 mapping.identifierCol,
-                (idx) => setMapping((m) => ({ ...m, identifierCol: idx })),
+                (idx) => {
+                  setMapping((m) => ({ ...m, identifierCol: idx }));
+                  const hdr =
+                    idx !== null ? (parsed.headers[idx] ?? "").trim() : "";
+                  setCustomIdentifierLabel(hdr.slice(0, 60));
+                },
                 true,
+                "— Do not import —",
+                "Template Layer: Identifier",
               )}
               {renderColSelect(
                 "map-fullname",
@@ -507,6 +547,8 @@ export default function ImportWizardModal({
                 mapping.fullNameCol,
                 (idx) => setMapping((m) => ({ ...m, fullNameCol: idx })),
                 true,
+                "— Do not import —",
+                "Template Layer: Name",
               )}
               {renderColSelect(
                 "map-email",
@@ -528,6 +570,55 @@ export default function ImportWizardModal({
                 false,
                 "— Use default types below —",
               )}
+            </div>
+
+            {/* Optional sync of events.identifier_label from selected column header */}
+            {selectedIdentifierHeader && (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs text-slate-800">
+                <label className="flex cursor-pointer items-center gap-2 font-semibold text-indigo-950">
+                  <input
+                    type="checkbox"
+                    checked={useHeaderAsIdentifierLabel}
+                    onChange={(e) =>
+                      setUseHeaderAsIdentifierLabel(e.target.checked)
+                    }
+                    className="h-4 w-4 rounded border-indigo-300 text-indigo-600"
+                  />
+                  <span>
+                    Use &ldquo;{selectedIdentifierHeader}&rdquo; as this
+                    event&apos;s Identifier label
+                  </span>
+                </label>
+                {useHeaderAsIdentifierLabel && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 pl-6">
+                    <input
+                      type="text"
+                      value={customIdentifierLabel || selectedIdentifierHeader}
+                      onChange={(e) => setCustomIdentifierLabel(e.target.value)}
+                      maxLength={60}
+                      aria-label="Event identifier label"
+                      className="w-full max-w-xs rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    />
+                    <span className="text-[11px] text-slate-600">
+                      Shown on the public portal, roster table, and Template Editor.
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Info note explaining automatic Serial Number & QR Code layers */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+              <strong className="text-slate-800">Automatic template layers:</strong>{" "}
+              <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-indigo-700 ring-1 ring-slate-200">
+                Serial Number (CERT-XXXX-XXXX)
+              </code>{" "}
+              and{" "}
+              <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-indigo-700 ring-1 ring-slate-200">
+                QR Code
+              </code>{" "}
+              are generated automatically for every imported attendee and can be
+              positioned in the <strong>Template</strong> tab.
             </div>
 
             {/* Default certificate types + optional per-type Yes/No column mapping */}

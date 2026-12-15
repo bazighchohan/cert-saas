@@ -6,18 +6,26 @@ import { usePathname } from "next/navigation";
 import { logoutAction } from "@/app/auth/actions";
 import { ToastProvider } from "@/components/ui";
 import type { CurrentOrg, CurrentUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/permissions";
 
 interface NavItem {
   href: string;
   label: string;
   icon: string;
   exact?: boolean;
+  requiresStaffManage?: boolean;
   badge?: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Events", icon: "📅", exact: true },
-  { href: "/dashboard/settings", label: "Settings", icon: "⚙️" },
+  {
+    href: "/dashboard/settings/staff",
+    label: "Team & Staff",
+    icon: "👥",
+    requiresStaffManage: true,
+  },
+  { href: "/dashboard/settings", label: "Settings", icon: "⚙️", exact: true },
   { href: "/dashboard/billing", label: "Billing", icon: "💳" },
   { href: "/dashboard/help", label: "Help", icon: "❓" },
 ];
@@ -35,9 +43,17 @@ export default function DashboardShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
+  const canManageStaff = hasPermission(org, "staff.manage");
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.requiresStaffManage || canManageStaff,
+  );
+
   function isActive(item: NavItem): boolean {
-    if (item.exact) {
+    if (item.href === "/dashboard") {
       return pathname === item.href || pathname.startsWith("/dashboard/events");
+    }
+    if (item.exact) {
+      return pathname === item.href;
     }
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
   }
@@ -110,7 +126,7 @@ export default function DashboardShell({
 
           {/* Navigation links */}
           <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Dashboard">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const active = isActive(item);
               return (
                 <Link

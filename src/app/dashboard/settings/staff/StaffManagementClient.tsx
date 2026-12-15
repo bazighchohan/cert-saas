@@ -4,6 +4,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Input, Modal, useToast } from "@/components/ui";
+import { buildOrgScanUrl, buildOrgStaffLoginUrl } from "@/lib/app-url";
 import {
   canManageTargetRole,
   ORG_ROLES,
@@ -263,29 +264,40 @@ export default function StaffManagementClient({
     }
   }
 
+  const clientOrigin =
+    typeof window !== "undefined" ? window.location.origin : null;
+  const staffLoginUrl = buildOrgStaffLoginUrl(org.slug, clientOrigin);
+  const orgScanUrl = buildOrgScanUrl(org.slug, clientOrigin);
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
+      {/* Header + Seat Usage + Add Button */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Link href="/dashboard/settings" className="hover:text-indigo-600">
-              Settings
+            <Link href="/dashboard" className="hover:text-indigo-600">
+              Dashboard
             </Link>
             <span>/</span>
-            <span className="font-semibold text-slate-700">Staff &amp; Roles</span>
+            <span className="font-semibold text-slate-700">Team &amp; Staff</span>
           </div>
-          <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">
-            Staff &amp; Role-Based Access
-          </h1>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
+              Team &amp; Staff
+            </h1>
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-xs font-semibold ${
+                activeStaffCount >= maxStaff
+                  ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                  : "bg-slate-100 text-slate-700 ring-1 ring-slate-200"
+              }`}
+            >
+              {activeStaffCount} / {maxStaff} seats used
+            </span>
+          </div>
           <p className="mt-1 text-sm text-slate-600">
-            Active staff:{" "}
-            <strong className="font-mono text-slate-900">
-              {activeStaffCount} / {maxStaff}
-            </strong>{" "}
-            · Staff sign-in URL:{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-indigo-700">
-              /o/{org.slug}/login
-            </code>
+            Manage roles, event-scoped scanners, and sign-in credentials for{" "}
+            <strong className="text-slate-900">{org.name}</strong>.
           </p>
         </div>
 
@@ -294,18 +306,70 @@ export default function StaffManagementClient({
           disabled={activeStaffCount >= maxStaff}
           onClick={() => setAddOpen(true)}
         >
-          + Add Staff User
+          + Add Staff Member
         </Button>
       </div>
 
-      {/* Staff list */}
+      {/* Full Absolute URL Cards: Staff Sign-In & Org Scanner */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Staff Sign-In URL
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Share with team members so they can sign in with their username.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void copyText("Staff Sign-In URL", staffLoginUrl)}
+            >
+              Copy URL
+            </Button>
+          </div>
+          <code className="mt-2.5 block truncate rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-indigo-700">
+            {staffLoginUrl}
+          </code>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Organization Scanner URL
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Direct check-in link — opens assigned event scanner automatically.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void copyText("Org Scanner URL", orgScanUrl)}
+            >
+              Copy URL
+            </Button>
+          </div>
+          <code className="mt-2.5 block truncate rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-indigo-700">
+            {orgScanUrl}
+          </code>
+        </div>
+      </div>
+
+      {/* Staff Roster Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
             <thead className="bg-slate-50 font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-4 py-3">Member</th>
-                <th className="px-4 py-3">Role &amp; Scope</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3">Event Scope</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
@@ -319,7 +383,7 @@ export default function StaffManagementClient({
                 const overrideCount = Object.keys(m.permissionsOverride).length;
 
                 return (
-                  <tr key={m.id} className="align-top hover:bg-slate-50/60">
+                  <tr key={m.id} className="align-middle hover:bg-slate-50/60">
                     <td className="px-4 py-3.5">
                       <div className="font-bold text-slate-900">
                         {m.displayName}
@@ -332,47 +396,57 @@ export default function StaffManagementClient({
                       {m.username && (
                         <div className="mt-0.5 font-mono text-[11px] text-slate-500">
                           @{m.username}
-                          {m.internalEmail ? ` · ${m.internalEmail}` : ""}
                         </div>
                       )}
                     </td>
 
                     <td className="px-4 py-3.5">
-                      <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold uppercase text-slate-800">
-                        {ROLE_LABELS[m.role]}
-                      </span>
-                      {overrideCount > 0 && (
-                        <span className="ml-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                          {overrideCount} override{overrideCount === 1 ? "" : "s"}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold uppercase text-indigo-700 ring-1 ring-indigo-200">
+                          {ROLE_LABELS[m.role]}
                         </span>
-                      )}
-                      {m.role === "scanner" && (
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          Events:{" "}
-                          {m.eventIds && m.eventIds.length > 0
-                            ? m.eventIds
-                                .map((id) => eventTitleById.get(id) ?? "Event")
-                                .join(", ")
-                            : "All events"}
-                        </p>
+                        {overrideCount > 0 && (
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                            +{overrideCount} override{overrideCount === 1 ? "" : "s"}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      {m.eventIds && m.eventIds.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {m.eventIds.map((id) => (
+                            <span
+                              key={id}
+                              className="inline-flex rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                            >
+                              {eventTitleById.get(id) ?? "Event"}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="inline-flex rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-200">
+                          All events
+                        </span>
                       )}
                     </td>
 
                     <td className="px-4 py-3.5">
                       {m.disabled ? (
-                        <span className="inline-flex rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 ring-1 ring-red-200">
+                        <span className="inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-[10px] font-bold text-red-700 ring-1 ring-red-200">
                           Disabled
                         </span>
                       ) : m.lockedUntil ? (
-                        <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">
-                          Locked out
+                        <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">
+                          Locked
                         </span>
-                      ) : m.mustChangePassword ? (
-                        <span className="inline-flex rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
-                          Password change required
+                      ) : m.invitePending || m.mustChangePassword ? (
+                        <span className="inline-flex rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                          Invite Pending
                         </span>
                       ) : (
-                        <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                        <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
                           Active
                         </span>
                       )}
@@ -737,8 +811,29 @@ export default function StaffManagementClient({
                   Copy
                 </button>
               </div>
-              <div className="text-[11px] text-slate-500">
-                Org Login URL: {credentials.loginPath}
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate">
+                  Org Login URL: {staffLoginUrl}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyText("org login URL", staffLoginUrl)}
+                  className="font-sans text-[11px] font-semibold text-indigo-600 hover:underline"
+                >
+                  Copy
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate">
+                  Org Scanner URL: {orgScanUrl}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => copyText("org scanner URL", orgScanUrl)}
+                  className="font-sans text-[11px] font-semibold text-indigo-600 hover:underline"
+                >
+                  Copy
+                </button>
               </div>
             </div>
             <div className="flex justify-end pt-2">

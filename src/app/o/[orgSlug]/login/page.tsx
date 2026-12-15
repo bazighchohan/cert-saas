@@ -14,10 +14,12 @@ export const metadata: Metadata = {
 
 export default async function OrgStaffLoginPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ orgSlug: string }>;
+  searchParams: Promise<{ next?: string }>;
 }) {
-  const { orgSlug } = await params;
+  const [{ orgSlug }, query] = await Promise.all([params, searchParams]);
   const cleanSlug = orgSlug.trim().toLowerCase();
 
   const admin = getSupabaseAdmin();
@@ -49,6 +51,7 @@ export default async function OrgStaffLoginPage({
         <StaffLoginForm
           fixedOrgSlug={String(org.slug)}
           orgDisplayName={String(org.name)}
+          nextPath={query.next}
         />
 
         <p className="mt-5 text-center text-xs text-slate-500">

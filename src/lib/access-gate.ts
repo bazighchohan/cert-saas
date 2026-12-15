@@ -1,3 +1,7 @@
+import {
+  isAllowedScannerNextPath,
+  sanitizeSafeNextPath,
+} from "./app-url";
 import type { OrgRole } from "./permissions";
 
 export type GateOrgStatus = "pending" | "active" | "rejected" | "suspended";
@@ -130,14 +134,13 @@ export function evaluateProxyAccessGate(input: {
       return { action: "redirect", destination: "/staff/change-password" };
     }
     if (memberRole === "scanner" && !isSuperAdmin) {
-      return { action: "redirect", destination: "/scan" };
+      const candidate = sanitizeSafeNextPath(requestedNext, "/scan");
+      const scannerDest = isAllowedScannerNextPath(candidate)
+        ? candidate
+        : "/scan";
+      return { action: "redirect", destination: scannerDest };
     }
-    const safeDest =
-      requestedNext &&
-      requestedNext.startsWith("/") &&
-      !requestedNext.startsWith("//")
-        ? requestedNext
-        : "/dashboard";
+    const safeDest = sanitizeSafeNextPath(requestedNext, "/dashboard");
     return { action: "redirect", destination: safeDest };
   }
 

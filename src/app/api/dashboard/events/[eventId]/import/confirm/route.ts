@@ -69,6 +69,7 @@ export async function POST(
 
   const preparedRows = parsedBody.data.preparedRows as PreparedImportRow[];
   const mode = parsedBody.data.mode;
+  const nextIdentifierLabel = parsedBody.data.identifierLabel;
 
   // Verify event belongs to org.id
   const { data: event } = await supabase
@@ -80,6 +81,15 @@ export async function POST(
 
   if (!event) {
     return NextResponse.json({ error: "Event not found." }, { status: 404 });
+  }
+
+  // Optionally sync events.identifier_label from the chosen CSV/XLSX column header
+  if (nextIdentifierLabel) {
+    await admin
+      .from("events")
+      .update({ identifier_label: nextIdentifierLabel })
+      .eq("id", eventId)
+      .eq("org_id", org.id);
   }
 
   const encoder = new TextEncoder();

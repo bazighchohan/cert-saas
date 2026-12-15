@@ -19,10 +19,14 @@ export type AttendeeSortField =
 export interface AttendeeCertificateBadge {
   id: string;
   certificateTypeId: string;
+  certificateTypeLabel: string;
   downloadCount: number;
   verifyCode: string;
+  serialNumber: string | null;
   firstDownloadedAt: string | null;
   lastDownloadedAt: string | null;
+  checkedInAt: string | null;
+  revokedAt: string | null;
 }
 
 export interface AttendeeListItem {
@@ -122,7 +126,7 @@ export async function GET(
   let query = supabase
     .from("attendees")
     .select(
-      "id, identifier, full_name, email, source, note, created_at, attendee_certificates(id, certificate_type_id, download_count, verify_code, first_downloaded_at, last_downloaded_at)",
+      "id, identifier, full_name, email, source, note, created_at, attendee_certificates(id, certificate_type_id, download_count, verify_code, serial_number, first_downloaded_at, last_downloaded_at, checked_in_at, revoked_at, certificate_types(label))",
       { count: "exact" },
     )
     .eq("org_id", org.id)
@@ -135,9 +139,33 @@ export async function GET(
   if (rawSearch) {
     const term = sanitizePostgrestSearch(rawSearch);
     if (term) {
-      query = query.or(
-        `identifier.ilike.%${term}%,full_name.ilike.%${term}%,email.ilike.%${term}%,note.ilike.%${term}%`,
+      // Also match attendees by assigned serial_number on attendee_certificates
+      const { data: serialMatches } = await supabase
+        .from("attendee_certificates")
+        .select("attendee_id")
+        .eq("org_id", org.id)
+        .eq("event_id", eventId)
+        .ilike("serial_number", `%${term}%`)
+        .limit(200);
+
+      const matchedAttendeeIds = Array.from(
+        new Set(
+          ((serialMatches ?? []) as Array<{ attendee_id?: string }>)
+            .map((r) => r.attendee_id)
+            .filter((id): id is string => typeof id === "string" && id.length > 0),
+        ),
       );
+
+      const orClauses = [
+        `identifier.ilike.%${term}%`,
+        `full_name.ilike.%${term}%`,
+        `email.ilike.%${term}%`,
+        `note.ilike.%${term}%`,
+      ];
+      if (matchedAttendeeIds.length > 0) {
+        orClauses.push(`id.in.(${matchedAttendeeIds.join(",")})`);
+      }
+      query = query.or(orClauses.join(","));
     }
   }
 
@@ -146,14 +174,26 @@ export async function GET(
       ? (row.attendee_certificates as Array<Record<string, unknown>>)
       : [];
 
-    const certificates: AttendeeCertificateBadge[] = rawCerts.map((c) => ({
-      id: c.id as string,
-      certificateTypeId: c.certificate_type_id as string,
-      downloadCount: Number(c.download_count ?? 0),
-      verifyCode: c.verify_code as string,
-      firstDownloadedAt: (c.first_downloaded_at as string | null) ?? null,
-      lastDownloadedAt: (c.last_downloaded_at as string | null) ?? null,
-    }));
+    const certificates: AttendeeCertificateBadge[] = rawCerts.map((c) => {
+      const ctRel = Array.isArray(c.certificate_types)
+        ? (c.certificate_types[0] as Record<string, unknown> | undefined)
+        : (c.certificate_types as Record<string, unknown> | undefined);
+      return {
+        id: c.id as string,
+        certificateTypeId: c.certificate_type_id as string,
+        certificateTypeLabel:
+          typeof ctRel?.label === "string" ? ctRel.label : "Certificate",
+        downloadCount: Number(c.download_count ?? 0),
+        verifyCode: c.verify_code as string,
+        serialNumber:
+          typeof c.serial_number === "string" ? c.serial_number : null,
+        firstDownloadedAt: (c.first_downloaded_at as string | null) ?? null,
+        lastDownloadedAt: (c.last_downloaded_at as string | null) ?? null,
+        checkedInAt:
+          typeof c.checked_in_at === "string" ? c.checked_in_at : null,
+        revokedAt: typeof c.revoked_at === "string" ? c.revoked_at : null,
+      };
+    });
 
     const totalDownloads = certificates.reduce(
       (sum, c) => sum + c.downloadCount,
@@ -196,9 +236,9 @@ export async function GET(
     allMapped.sort((a, b) =>
       ascending
         ? a.totalDownloads - b.totalDownloads ||
-          a.identifier.localeCompare(b.identifier)
+        a.identifier.localeCompare(b.identifier)
         : b.totalDownloads - a.totalDownloads ||
-          a.identifier.localeCompare(b.identifier),
+        a.identifier.localeCompare(b.identifier),
     );
     totalCount = count ?? allMapped.length;
     const offset = (page - 1) * pageSize;

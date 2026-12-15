@@ -16,8 +16,10 @@ import {
   computeTextFieldBoxPt,
   detectTemplateFieldWarnings,
   extractLegacyColumnsFromFields,
+  getTemplateLayerDisplayMeta,
   resolveTemplateFields,
   type TemplateField,
+  type TemplateSampleAttendee,
   type TemplateTextField,
 } from "@/lib/certificates/fields";
 import {
@@ -54,26 +56,26 @@ const COLOR_PRESETS = [
 type DragState =
   | { kind: "none" }
   | {
-      kind: "move";
-      fieldId: string;
-      startMouseXPx: number;
-      startMouseYPx: number;
-      startXPt: number;
-      startYPt: number;
-    }
+    kind: "move";
+    fieldId: string;
+    startMouseXPx: number;
+    startMouseYPx: number;
+    startXPt: number;
+    startYPt: number;
+  }
   | {
-      kind: "resize-text-left" | "resize-text-right";
-      fieldId: string;
-      align: "left" | "center" | "right";
-      startMouseXPx: number;
-      startMaxWidthPt: number;
-    }
+    kind: "resize-text-left" | "resize-text-right";
+    fieldId: string;
+    align: "left" | "center" | "right";
+    startMouseXPx: number;
+    startMaxWidthPt: number;
+  }
   | {
-      kind: "resize-qr";
-      fieldId: string;
-      startMouseXPx: number;
-      startSizePt: number;
-    };
+    kind: "resize-qr";
+    fieldId: string;
+    startMouseXPx: number;
+    startSizePt: number;
+  };
 
 function isPdfTemplate(row: CertificateTypeRow): boolean {
   if (!row.templatePath) return true;
@@ -102,10 +104,14 @@ export default function NamePlacementEditor({
   eventId,
   certType,
   previewBustKey = 0,
+  identifierLabel = "Identifier",
+  sampleAttendees = [],
 }: {
   eventId: string;
   certType: CertificateTypeRow;
   previewBustKey?: number;
+  identifierLabel?: string;
+  sampleAttendees?: TemplateSampleAttendee[];
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -147,13 +153,31 @@ export default function NamePlacementEditor({
     initialFields[0]?.id ?? "field-name",
   );
 
-  // Live sample values
+  // Live sample values + optional real imported attendee selector
+  const [previewAttendeeId, setPreviewAttendeeId] =
+    useState<string>("placeholder");
   const [sampleName, setSampleName] = useState<string>(
     "Muhammad Abdul Rehman Chaudhry",
   );
   const [sampleIdentifier, setSampleIdentifier] =
     useState<string>("REG-2026-0042");
   const [sampleSerial, setSampleSerial] = useState<string>("CERT-7K3M-9QXA");
+
+  function handleSelectPreviewAttendee(nextId: string) {
+    setPreviewAttendeeId(nextId);
+    if (nextId === "placeholder") {
+      setSampleName("Muhammad Abdul Rehman Chaudhry");
+      setSampleIdentifier("REG-2026-0042");
+      setSampleSerial("CERT-7K3M-9QXA");
+      return;
+    }
+    const found = sampleAttendees.find((a) => a.id === nextId);
+    if (found) {
+      setSampleName(found.fullName);
+      setSampleIdentifier(found.identifier);
+      setSampleSerial(found.serialNumber || "CERT-7K3M-9QXA");
+    }
+  }
 
   // Zoom & layout state
   const [zoomMode, setZoomMode] = useState<number | "fit">("fit");
@@ -923,11 +947,10 @@ export default function NamePlacementEditor({
             key={tab.id}
             type="button"
             onClick={() => setRightTab(tab.id)}
-            className={`rounded-lg py-1.5 transition ${
-              rightTab === tab.id
-                ? "bg-white text-indigo-700 shadow-2xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
+            className={`rounded-lg py-1.5 transition ${rightTab === tab.id
+              ? "bg-white text-indigo-700 shadow-2xs"
+              : "text-slate-600 hover:text-slate-900"
+              }`}
           >
             {tab.label}
           </button>
@@ -953,17 +976,17 @@ export default function NamePlacementEditor({
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
             {fields.map((f) => {
               const selected = f.id === selectedField?.id;
+              const meta = getTemplateLayerDisplayMeta(f, identifierLabel);
               return (
                 <li
                   key={f.id}
-                  className={`flex items-center justify-between gap-2 px-3 py-2.5 text-xs ${
-                    selected ? "bg-indigo-50/70" : ""
-                  }`}
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 text-xs ${selected ? "bg-indigo-50/70" : ""
+                    }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <input
                       type="checkbox"
-                      aria-label={`Enable ${f.label}`}
+                      aria-label={`Enable ${meta.displayLabel}`}
                       checked={f.enabled}
                       onChange={(e) =>
                         updateField(f.id, (cur) => ({
@@ -971,7 +994,7 @@ export default function NamePlacementEditor({
                           enabled: e.target.checked,
                         }))
                       }
-                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
                     />
                     <button
                       type="button"
@@ -979,9 +1002,14 @@ export default function NamePlacementEditor({
                         setSelectedFieldId(f.id);
                         setRightTab("properties");
                       }}
-                      className="truncate text-left font-semibold text-slate-900 hover:text-indigo-600"
+                      className="min-w-0 text-left"
                     >
-                      {f.label}
+                      <span className="block truncate font-semibold text-slate-900 hover:text-indigo-600">
+                        {meta.displayLabel}
+                      </span>
+                      <span className="block truncate text-[10px] font-medium text-slate-500">
+                        {meta.sourceTag}
+                      </span>
                     </button>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -1222,12 +1250,12 @@ export default function NamePlacementEditor({
                     updateField(selectedField.id, (cur) =>
                       cur.kind !== "qr"
                         ? {
-                            ...cur,
-                            sizePt: Math.max(
-                              6,
-                              Math.min(200, Number(e.target.value) || 14),
-                            ),
-                          }
+                          ...cur,
+                          sizePt: Math.max(
+                            6,
+                            Math.min(200, Number(e.target.value) || 14),
+                          ),
+                        }
                         : cur,
                     )
                   }
@@ -1242,15 +1270,15 @@ export default function NamePlacementEditor({
                     updateField(selectedField.id, (cur) =>
                       cur.kind !== "qr"
                         ? {
-                            ...cur,
-                            maxWidthPt: Math.max(
-                              40,
-                              Math.min(
-                                pageWidthPt,
-                                Number(e.target.value) || 200,
-                              ),
+                          ...cur,
+                          maxWidthPt: Math.max(
+                            40,
+                            Math.min(
+                              pageWidthPt,
+                              Number(e.target.value) || 200,
                             ),
-                          }
+                          ),
+                        }
                         : cur,
                     )
                   }
@@ -1268,11 +1296,10 @@ export default function NamePlacementEditor({
                           cur.kind !== "qr" ? { ...cur, align: al } : cur,
                         )
                       }
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold capitalize ${
-                        selectedField.align === al
-                          ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                          : "border-slate-200 bg-white text-slate-600"
-                      }`}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold capitalize ${selectedField.align === al
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                        : "border-slate-200 bg-white text-slate-600"
+                        }`}
                     >
                       {al}
                     </button>
@@ -1393,17 +1420,35 @@ export default function NamePlacementEditor({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {sampleAttendees.length > 0 && (
+            <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+              <span className="text-slate-500">Preview with:</span>
+              <select
+                aria-label="Preview with attendee"
+                value={previewAttendeeId}
+                onChange={(e) => handleSelectPreviewAttendee(e.target.value)}
+                className="max-w-[190px] bg-transparent font-semibold text-slate-900 focus:outline-none"
+              >
+                <option value="placeholder">Sample Placeholder</option>
+                {sampleAttendees.map((att) => (
+                  <option key={att.id} value={att.id}>
+                    {att.fullName} ({att.identifier})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <div className="hidden items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold sm:flex">
             {(["fit", 0.75, 1, 1.25] as const).map((z) => (
               <button
                 key={String(z)}
                 type="button"
                 onClick={() => setZoomMode(z)}
-                className={`rounded-lg px-2 py-1 ${
-                  zoomMode === z
-                    ? "bg-white text-indigo-700 shadow-2xs"
-                    : "text-slate-600"
-                }`}
+                className={`rounded-lg px-2 py-1 ${zoomMode === z
+                  ? "bg-white text-indigo-700 shadow-2xs"
+                  : "text-slate-600"
+                  }`}
               >
                 {z === "fit" ? "Fit" : `${Math.round(z * 100)}%`}
               </button>

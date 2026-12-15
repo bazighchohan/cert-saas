@@ -139,21 +139,19 @@ export default function SettingsClient({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
-            Settings
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Manage your organization profile, staff roles, active package slots, and password.
-          </p>
-        </div>
-        <Link
-          href="/dashboard/settings/staff"
-          className="inline-flex items-center rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
-        >
-          Manage Staff &amp; Roles ({summary.staffUsed} / {summary.maxStaff}) →
-        </Link>
+      <div>
+        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
+          Settings
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Manage your organization profile, active package slots, and password.{" "}
+          <Link
+            href="/dashboard/settings/staff"
+            className="font-medium text-indigo-600 hover:underline"
+          >
+            Team &amp; Staff ({summary.staffUsed} / {summary.maxStaff})
+          </Link>
+        </p>
       </div>
 
       {/* 1. Organization profile */}

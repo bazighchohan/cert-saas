@@ -2,6 +2,10 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
+import {
+  isAllowedScannerNextPath,
+  sanitizeSafeNextPath,
+} from "@/lib/app-url";
 import { getCurrentOrgResult, getCurrentUser } from "@/lib/auth";
 import {
   buildStaffInternalEmail,
@@ -60,6 +64,7 @@ export async function staffLoginAction(input: {
   orgSlug: string;
   username: string;
   password: string;
+  next?: string | null;
 }): Promise<StaffAuthActionResult> {
   const parsed = StaffLoginSchema.safeParse({
     orgSlug: input.orgSlug,
@@ -205,12 +210,25 @@ export async function staffLoginAction(input: {
   });
 
   const role = normalizeOrgRole(member.role);
+  const defaultDest = canOpenDashboard({ role }) ? "/dashboard" : "/scan";
+  const safeNext = sanitizeSafeNextPath(input.next, "");
+  const effectiveNext =
+    safeNext &&
+    (canOpenDashboard({ role }) || isAllowedScannerNextPath(safeNext))
+      ? safeNext
+      : "";
+
   if (member.must_change_password) {
-    return { success: true, redirectTo: "/staff/change-password" };
+    return {
+      success: true,
+      redirectTo: effectiveNext
+        ? `/staff/change-password?next=${encodeURIComponent(effectiveNext)}`
+        : "/staff/change-password",
+    };
   }
   return {
     success: true,
-    redirectTo: canOpenDashboard({ role }) ? "/dashboard" : "/scan",
+    redirectTo: effectiveNext || defaultDest,
   };
 }
 
@@ -327,6 +345,7 @@ export async function acceptStaffInviteAction(input: {
  */
 export async function completeFirstLoginPasswordChangeAction(input: {
   newPassword: string;
+  next?: string | null;
 }): Promise<StaffAuthActionResult> {
   const user = await getCurrentUser();
   if (!user) {
@@ -371,8 +390,15 @@ export async function completeFirstLoginPasswordChangeAction(input: {
     details: { member_id: org.memberId, username: org.username },
   });
 
+  const defaultDest = canOpenDashboard(org) ? "/dashboard" : "/scan";
+  const safeNext = sanitizeSafeNextPath(input.next, "");
+  const redirectTo =
+    safeNext && (canOpenDashboard(org) || isAllowedScannerNextPath(safeNext))
+      ? safeNext
+      : defaultDest;
+
   return {
     success: true,
-    redirectTo: canOpenDashboard(org) ? "/dashboard" : "/scan",
+    redirectTo,
   };
 }

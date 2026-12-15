@@ -284,3 +284,39 @@ test("multi-field generator preserves Urdu/Arabic support and auto-shrink", asyn
   assert.ok(rendered.textWidthPt <= 221, "Auto-shrunk name must fit maxWidthPt");
   assert.ok(rendered.pdfBytes.byteLength < 300 * 1024);
 });
+
+import { getTemplateLayerDisplayMeta } from "@/lib/certificates/fields";
+
+test("getTemplateLayerDisplayMeta binds CSV column labels and automatic source tags to each layer", () => {
+  const nameMeta = getTemplateLayerDisplayMeta(
+    { kind: "name", label: "Attendee Name" },
+    "Registration No",
+  );
+  assert.equal(nameMeta.displayLabel, "Attendee Name");
+  assert.equal(nameMeta.sourceTag, "From CSV: Full Name");
+
+  const idMeta = getTemplateLayerDisplayMeta(
+    { kind: "identifier", label: "Identifier" },
+    "Registration No",
+  );
+  assert.equal(idMeta.displayLabel, "Identifier (Registration No)");
+  assert.equal(idMeta.sourceTag, "From CSV: Registration No");
+
+  const serialMeta = getTemplateLayerDisplayMeta(
+    { kind: "serial", label: "Serial Number" },
+    "Registration No",
+  );
+  assert.equal(serialMeta.sourceTag, "Auto-assigned (CERT-XXXX-XXXX)");
+
+  const qrMeta = getTemplateLayerDisplayMeta(
+    { kind: "qr", label: "Verification QR" },
+    "Registration No",
+  );
+  assert.equal(qrMeta.sourceTag, "Auto-generated verification QR");
+
+  const customMeta = getTemplateLayerDisplayMeta(
+    { kind: "custom", label: "Event Date" },
+    "Registration No",
+  );
+  assert.equal(customMeta.sourceTag, "Custom static text");
+});

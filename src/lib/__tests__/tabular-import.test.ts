@@ -209,3 +209,50 @@ describe("tabular-import (messy 1,000-row CSV, BOM/delimiter, XLSX, quotas)", ()
     );
   });
 });
+
+import { ImportConfirmBodySchema } from "@/lib/schemas";
+import { sanitizeImportedIdentifierLabel } from "@/lib/tabular-import";
+
+describe("CSV/XLSX identifier_label sync & Zod validation", () => {
+  it("sanitizes imported identifier headers and enforces 1..60 char Zod bounds on ImportConfirmBodySchema", () => {
+    assert.equal(
+      sanitizeImportedIdentifierLabel("  Registration   No  "),
+      "Registration No",
+    );
+    assert.equal(sanitizeImportedIdentifierLabel("   "), null);
+    assert.equal(sanitizeImportedIdentifierLabel("A".repeat(80))?.length, 60);
+
+    const baseRow = {
+      rowNumber: 1,
+      identifier: "REG-001",
+      fullName: "Ayesha Khan",
+      email: null,
+      note: null,
+      typeIds: [],
+      isExistingInEvent: false,
+    };
+
+    // Valid identifierLabel accepted
+    const ok = ImportConfirmBodySchema.safeParse({
+      mode: "skip",
+      identifierLabel: "Registration No",
+      preparedRows: [baseRow],
+    });
+    assert.equal(ok.success, true);
+
+    // Blank or overly long identifierLabel rejected
+    const empty = ImportConfirmBodySchema.safeParse({
+      mode: "skip",
+      identifierLabel: "   ",
+      preparedRows: [baseRow],
+    });
+    assert.equal(empty.success, false);
+
+    const tooLong = ImportConfirmBodySchema.safeParse({
+      mode: "skip",
+      identifierLabel: "X".repeat(61),
+      preparedRows: [baseRow],
+    });
+    assert.equal(tooLong.success, false);
+  });
+});

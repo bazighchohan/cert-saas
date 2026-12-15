@@ -8,9 +8,11 @@ import { staffLoginAction } from "../actions";
 export default function StaffLoginForm({
   fixedOrgSlug,
   orgDisplayName,
+  nextPath,
 }: {
   fixedOrgSlug?: string;
   orgDisplayName?: string;
+  nextPath?: string;
 }) {
   const router = useRouter();
   const [orgSlug, setOrgSlug] = useState(fixedOrgSlug ?? "");
@@ -28,6 +30,7 @@ export default function StaffLoginForm({
         orgSlug: fixedOrgSlug ?? orgSlug,
         username,
         password,
+        next: nextPath,
       });
       if (res.error) {
         setError(res.error);

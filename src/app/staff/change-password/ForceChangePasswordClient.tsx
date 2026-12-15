@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation";
 import { Button, Input } from "@/components/ui";
 import { completeFirstLoginPasswordChangeAction } from "../actions";
 
-export default function ForceChangePasswordClient() {
+export default function ForceChangePasswordClient({
+  nextPath,
+}: {
+  nextPath?: string;
+}) {
   const router = useRouter();
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -21,7 +25,10 @@ export default function ForceChangePasswordClient() {
     }
     setSubmitting(true);
     try {
-      const res = await completeFirstLoginPasswordChangeAction({ newPassword });
+      const res = await completeFirstLoginPasswordChangeAction({
+        newPassword,
+        next: nextPath,
+      });
       if (res.error) {
         setError(res.error);
         return;

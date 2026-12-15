@@ -5,6 +5,18 @@ import { validateAttendeeFields } from "@/lib/attendee-validation";
 export const MAX_IMPORT_ROWS = 5000;
 export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 
+/**
+ * Normalizes a CSV/XLSX column header into a safe `events.identifier_label`
+ * (1..60 characters, collapsed whitespace). Returns null if blank.
+ */
+export function sanitizeImportedIdentifierLabel(
+  raw: string | null | undefined,
+): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw.trim().replace(/\s+/g, " ").slice(0, 60).trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 export interface ParsedSheetResult {
   format: "csv" | "xlsx";
   encoding: string;

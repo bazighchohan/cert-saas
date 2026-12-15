@@ -7,7 +7,12 @@ export const metadata: Metadata = {
   description: "Sign in to your organization workspace with your staff username.",
 };
 
-export default function StaffLoginPage() {
+export default async function StaffLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const query = await searchParams;
   return (
     <main className="flex min-h-dvh items-center justify-center bg-slate-50 px-4 py-12">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
@@ -18,7 +23,7 @@ export default function StaffLoginPage() {
           </p>
         </div>
 
-        <StaffLoginForm />
+        <StaffLoginForm nextPath={query.next} />
 
         <p className="mt-5 text-center text-xs text-slate-500">
           Organization owner?{" "}

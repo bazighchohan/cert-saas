@@ -531,3 +531,49 @@ export function extractLegacyColumnsFromFields(fields: TemplateField[]): {
     qrYPt: qrField ? qrField.yPt : null,
   };
 }
+
+export interface TemplateSampleAttendee {
+  id: string;
+  fullName: string;
+  identifier: string;
+  serialNumber: string | null;
+}
+
+/**
+ * Returns the UI display label and data-source tag for a template layer so
+ * organizers can see how CSV/XLSX columns and auto-generated fields bind to
+ * each layer in the Template Editor.
+ */
+export function getTemplateLayerDisplayMeta(
+  field: Pick<TemplateField, "kind" | "label">,
+  identifierLabel?: string | null,
+): { displayLabel: string; sourceTag: string } {
+  const cleanIdLabel = (identifierLabel ?? "").trim() || "Identifier";
+  switch (field.kind) {
+    case "name":
+      return {
+        displayLabel: field.label || "Attendee Name",
+        sourceTag: "From CSV: Full Name",
+      };
+    case "identifier":
+      return {
+        displayLabel: `Identifier (${cleanIdLabel})`,
+        sourceTag: `From CSV: ${cleanIdLabel}`,
+      };
+    case "serial":
+      return {
+        displayLabel: field.label || "Serial Number",
+        sourceTag: "Auto-assigned (CERT-XXXX-XXXX)",
+      };
+    case "qr":
+      return {
+        displayLabel: field.label || "Verification QR",
+        sourceTag: "Auto-generated verification QR",
+      };
+    case "custom":
+      return {
+        displayLabel: field.label || "Custom Text",
+        sourceTag: "Custom static text",
+      };
+  }
+}

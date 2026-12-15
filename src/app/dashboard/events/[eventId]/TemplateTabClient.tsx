@@ -11,6 +11,7 @@ import {
   Modal,
   useToast,
 } from "@/components/ui";
+import type { TemplateSampleAttendee } from "@/lib/certificates/fields";
 import type { CertificateTypeRow } from "@/lib/dashboard-data";
 import NamePlacementEditor from "./NamePlacementEditor";
 import {
@@ -41,11 +42,15 @@ export default function TemplateTabClient({
   initialTypes,
   maxTypesPerEvent,
   planName,
+  identifierLabel = "Identifier",
+  sampleAttendees = [],
 }: {
   eventId: string;
   initialTypes: CertificateTypeRow[];
   maxTypesPerEvent: number | null;
   planName: string;
+  identifierLabel?: string;
+  sampleAttendees?: TemplateSampleAttendee[];
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -566,6 +571,8 @@ export default function TemplateTabClient({
             eventId={eventId}
             certType={activeEditorType}
             previewBustKey={previewVersion[activeEditorType.id] ?? 0}
+            identifierLabel={identifierLabel}
+            sampleAttendees={sampleAttendees}
           />
         </div>
       )}
