@@ -8,6 +8,7 @@ import {
   getPublicEventPageState,
   normalizeForLookup,
 } from "@/lib/public-event";
+import { matchAttendeeForLookup } from "@/lib/public-event-helpers";
 import { clientIp, enforceRateLimit } from "@/lib/rate-limit";
 import {
   SAMPLE_ATTENDEES,
@@ -161,9 +162,11 @@ export async function POST(
   }
 
   if (slug === SAMPLE_EVENT_SLUG) {
-    const sampleAtt = SAMPLE_ATTENDEES.find(
-      (a) => normalizeForLookup(a.identifier) === normId,
-    );
+    const sampleAtt = matchAttendeeForLookup(SAMPLE_ATTENDEES, {
+      identifier: parsedBody.data.identifier,
+      fullName: parsedBody.data.fullName,
+      requireNameMatch: event.requireNameMatch,
+    });
     if (!sampleAtt) {
       return NextResponse.json(
         { error: GENERIC_LOOKUP_ERROR, code: "NOT_FOUND" },
@@ -242,16 +245,17 @@ export async function POST(
     );
   }
 
-  const matchedAttendee = (candidates ?? []).find((row) => {
-    if (normalizeForLookup(String(row.identifier)) !== normId) return false;
-    if (
-      event.requireNameMatch &&
-      normalizeForLookup(String(row.full_name)) !== normName
-    ) {
-      return false;
-    }
-    return true;
+  const mappedCandidates = (candidates ?? []).map((row) => ({
+    row,
+    identifier: String(row.identifier),
+    fullName: String(row.full_name),
+  }));
+  const matched = matchAttendeeForLookup(mappedCandidates, {
+    identifier: parsedBody.data.identifier,
+    fullName: parsedBody.data.fullName,
+    requireNameMatch: event.requireNameMatch,
   });
+  const matchedAttendee = matched?.row;
 
   if (!matchedAttendee) {
     return NextResponse.json(

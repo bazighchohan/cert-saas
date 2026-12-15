@@ -14,6 +14,42 @@ export function normalizeForLookup(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+export interface LookupCandidateAttendee {
+  identifier: string;
+  fullName: string;
+}
+
+/**
+ * Finds the matching attendee from candidate rows for the public lookup API.
+ * - Always requires a normalized (trimmed, single-spaced, case-insensitive) identifier match.
+ * - When `requireNameMatch` is true, also requires a non-empty normalized `fullName` match.
+ */
+export function matchAttendeeForLookup<T extends LookupCandidateAttendee>(
+  candidates: readonly T[],
+  input: {
+    identifier: string;
+    fullName?: string | null;
+    requireNameMatch: boolean;
+  },
+): T | null {
+  const normId = normalizeForLookup(input.identifier);
+  if (!normId) return null;
+
+  const normName = normalizeForLookup(input.fullName ?? "");
+  if (input.requireNameMatch && !normName) {
+    return null;
+  }
+
+  for (const row of candidates) {
+    if (normalizeForLookup(row.identifier) !== normId) continue;
+    if (input.requireNameMatch && normalizeForLookup(row.fullName) !== normName) {
+      continue;
+    }
+    return row;
+  }
+  return null;
+}
+
 export function escapeIlikeExact(value: string): string {
   return value.replace(/[%_\\]/g, "\\$&");
 }

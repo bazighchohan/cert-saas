@@ -55,7 +55,9 @@ const TABS: Array<{ id: EventTab; label: string; icon: string }> = [
 
 const IDENTIFIER_PRESETS = [
   "Registration number",
-  "Roll number",
+  "Roll No",
+  "Student ID",
+  "CNIC",
   "Member ID",
   "Email",
   "Employee ID",
@@ -273,6 +275,7 @@ export default function EventWorkspaceClient({
         eventId: event.id,
         released: nextReleased,
         identifierLabel: identifierLabel.trim() || event.identifierLabel,
+        uppercaseIdentifiers,
         requireNameMatch,
         downloadLimit,
         showQr,
@@ -490,8 +493,8 @@ export default function EventWorkspaceClient({
                   : `${event.downloadLimit}×`}
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {event.requireNameMatch
-                  ? "Exact name match required"
+                {requireNameMatch
+                  ? "Identifier + Name required"
                   : "Identifier lookup only"}
               </p>
             </div>
@@ -698,38 +701,122 @@ export default function EventWorkspaceClient({
                   />
                 </div>
 
-                {/* Identifier Label */}
-                <div>
-                  <Input
-                    id="setting-identifier-label"
-                    label="Attendee identifier label *"
-                    value={identifierLabel}
-                    onChange={(e) => setIdentifierLabel(e.target.value)}
-                    required
-                    minLength={1}
-                    maxLength={60}
-                    disabled={savingSettings}
-                    hint="The field label shown on the public download form."
-                  />
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] text-slate-500">Presets:</span>
-                    {IDENTIFIER_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setIdentifierLabel(preset)}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                          identifierLabel === preset
-                            ? "border-indigo-300 bg-indigo-50 text-indigo-700"
-                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                {/* Attendee Lookup & Verification Card */}
+                <div className="space-y-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Attendee Lookup &amp; Verification
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Configure what attendees enter on{" "}
+                      <code className="font-mono text-slate-700">
+                        /e/{event.slug}
+                      </code>{" "}
+                      to locate and verify their {docLabels.singularLower}.
+                    </p>
+                  </div>
+
+                  {/* Identifier Field Label */}
+                  <div>
+                    <Input
+                      id="setting-identifier-label"
+                      label="Identifier field label *"
+                      value={identifierLabel}
+                      onChange={(e) => setIdentifierLabel(e.target.value)}
+                      required
+                      minLength={1}
+                      maxLength={60}
+                      disabled={savingSettings}
+                      hint="The field label shown on the public download form (e.g., Registration number, Roll No, Student ID, CNIC)."
+                    />
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-slate-500">Presets:</span>
+                      {IDENTIFIER_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setIdentifierLabel(preset)}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                            identifierLabel === preset
+                              ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Lookup Requirement: 2-option radio/card selector */}
+                  <fieldset disabled={savingSettings} className="space-y-2.5">
+                    <legend className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                      Lookup requirement
+                    </legend>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label
+                        htmlFor="setting-lookup-id-only"
+                        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+                          !requireNameMatch
+                            ? "border-indigo-600 bg-white ring-2 ring-indigo-500/20"
+                            : "border-slate-200 bg-white/80 hover:border-slate-300"
                         }`}
                       >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                  <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-slate-700">
+                        <input
+                          id="setting-lookup-id-only"
+                          name="requireNameMatch"
+                          type="radio"
+                          checked={!requireNameMatch}
+                          onChange={() => setRequireNameMatch(false)}
+                          className="mt-0.5 h-4 w-4 border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <div className="min-w-0">
+                          <span className="block text-sm font-bold text-slate-900">
+                            Identifier only
+                          </span>
+                          <span className="mt-1 block text-xs leading-relaxed text-slate-600">
+                            Attendee only enters their{" "}
+                            <strong>{identifierLabel || "identifier"}</strong> to find
+                            and download their {docLabels.singularLower}.
+                          </span>
+                        </div>
+                      </label>
+
+                      <label
+                        htmlFor="setting-lookup-id-and-name"
+                        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+                          requireNameMatch
+                            ? "border-indigo-600 bg-white ring-2 ring-indigo-500/20"
+                            : "border-slate-200 bg-white/80 hover:border-slate-300"
+                        }`}
+                      >
+                        <input
+                          id="setting-lookup-id-and-name"
+                          name="requireNameMatch"
+                          type="radio"
+                          checked={requireNameMatch}
+                          onChange={() => setRequireNameMatch(true)}
+                          className="mt-0.5 h-4 w-4 border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <div className="min-w-0">
+                          <span className="block text-sm font-bold text-slate-900">
+                            Identifier + Full Name
+                          </span>
+                          <span className="mt-1 block text-xs leading-relaxed text-slate-600">
+                            Attendee must enter BOTH their{" "}
+                            <strong>{identifierLabel || "identifier"}</strong> and
+                            their Full Name (case-insensitive match) to verify
+                            identity before downloading.
+                          </span>
+                        </div>
+                      </label>
+                    </div>
+                  </fieldset>
+
+                  {/* Auto-uppercase identifiers */}
+                  <label className="flex cursor-pointer items-center gap-2.5 border-t border-slate-200/80 pt-3.5 text-xs text-slate-700">
                     <input
+                      id="setting-uppercase-identifiers"
                       type="checkbox"
                       checked={uppercaseIdentifiers}
                       onChange={(e) => setUppercaseIdentifiers(e.target.checked)}
@@ -737,33 +824,10 @@ export default function EventWorkspaceClient({
                       className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                     />
                     <span>
-                      Uppercase identifiers automatically (recommended for roll numbers &amp; IDs; uncheck if case matters)
+                      <strong>Auto-uppercase identifiers</strong> (recommended for roll
+                      numbers &amp; IDs; uncheck if case matters)
                     </span>
                   </label>
-                </div>
-
-                {/* Require exact name match toggle */}
-                <div className="flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                  <div>
-                    <label
-                      htmlFor="setting-name-match"
-                      className="text-sm font-bold text-slate-900"
-                    >
-                      Require exact name match
-                    </label>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      When enabled, attendees must enter both their{" "}
-                      <strong>{identifierLabel || "identifier"}</strong> and their full name (case-insensitive) to download their certificate.
-                    </p>
-                  </div>
-                  <input
-                    id="setting-name-match"
-                    type="checkbox"
-                    checked={requireNameMatch}
-                    onChange={(e) => setRequireNameMatch(e.target.checked)}
-                    disabled={savingSettings}
-                    className="mt-1 h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                  />
                 </div>
 
                 {/* Document Type & Per-Event Label Overrides */}
