@@ -5,24 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Input, Modal, useToast } from "@/components/ui";
 import type { PlatformFeatureFlags } from "@/lib/feature-flags";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import type { SignupRequestQueueRow } from "@/lib/superadmin-data";
 import {
   superAdminApproveSignupRequestAction,
   superAdminRejectSignupRequestAction,
 } from "../actions";
 
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+const formatDateTime = (iso: string | null) => formatDisplayDateTime(iso);
 
 function buildWhatsappHref(raw: string): string | null {
   const digits = raw.replace(/[^0-9]/g, "");

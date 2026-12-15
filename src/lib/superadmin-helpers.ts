@@ -181,3 +181,53 @@ export function computeExtendedExpiryIso(
     Number.isFinite(currentMs) && currentMs > nowMs ? currentMs : nowMs;
   return new Date(baseMs + addDays * 86_400_000).toISOString();
 }
+
+export interface ReviewPurchaseRpcArgs {
+  p_purchase_id: string;
+  p_action: "approved" | "rejected";
+  p_reviewer: string;
+  p_note: string | null;
+}
+
+export interface ReviewTopupRpcArgs {
+  p_topup_id: string;
+  p_decision: "approved" | "rejected";
+  p_reviewer: string;
+  p_note: string | null;
+}
+
+/**
+ * Builds the exact parameter object for `public.review_purchase_request`
+ * (`p_purchase_id`, `p_action`, `p_reviewer`, `p_note`).
+ */
+export function buildReviewPurchaseRpcArgs(input: {
+  purchaseId: string;
+  decision: "approved" | "rejected";
+  reviewer: string;
+  note?: string | null;
+}): ReviewPurchaseRpcArgs {
+  return {
+    p_purchase_id: input.purchaseId,
+    p_action: input.decision,
+    p_reviewer: input.reviewer,
+    p_note: input.note?.trim() ? input.note.trim() : null,
+  };
+}
+
+/**
+ * Builds the exact parameter object for `public.review_certificate_topup`
+ * (`p_topup_id`, `p_decision`, `p_reviewer`, `p_note`).
+ */
+export function buildReviewTopupRpcArgs(input: {
+  topupId: string;
+  decision: "approved" | "rejected";
+  reviewer: string;
+  note?: string | null;
+}): ReviewTopupRpcArgs {
+  return {
+    p_topup_id: input.topupId,
+    p_decision: input.decision,
+    p_reviewer: input.reviewer,
+    p_note: input.note?.trim() ? input.note.trim() : null,
+  };
+}

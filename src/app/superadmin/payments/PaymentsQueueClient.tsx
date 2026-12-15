@@ -4,24 +4,14 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Modal, useToast } from "@/components/ui";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import type { SuperAdminPaymentsQueueData } from "@/lib/superadmin-data";
 import {
   superAdminReviewPurchaseAction,
   superAdminReviewTopupAction,
 } from "../actions";
 
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+const formatDateTime = (iso: string | null) => formatDisplayDateTime(iso);
 
 export default function PaymentsQueueClient({
   data,
@@ -192,7 +182,7 @@ export default function PaymentsQueueClient({
                       {p.kind} ({p.eventsTotal} events × {p.certsPerEvent} certs · {p.months}m)
                     </span>
                     <span className="font-mono text-sm font-bold text-emerald-700">
-                      PKR {p.finalPricePkr.toLocaleString()}
+                      PKR {p.finalPricePkr.toLocaleString("en-US")}
                     </span>
                   </div>
 
@@ -284,7 +274,7 @@ export default function PaymentsQueueClient({
                       +{t.certsAdded} certificates ({t.eventTitle})
                     </span>
                     <span className="font-mono text-sm font-bold text-emerald-700">
-                      PKR {t.amountPkr.toLocaleString()}
+                      PKR {t.amountPkr.toLocaleString("en-US")}
                     </span>
                   </div>
 

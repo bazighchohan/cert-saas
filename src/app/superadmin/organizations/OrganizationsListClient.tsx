@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, ConfirmDialog, useToast } from "@/components/ui";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/format-date";
 import { isPlanExpired } from "@/lib/plan-enforcement-helpers";
 import type { PricedPlanPreset } from "@/lib/pricing";
 import {
@@ -12,18 +13,7 @@ import {
 } from "@/lib/superadmin-helpers";
 import { setOrganizationSuspendedAction } from "../actions";
 
-function formatDate(iso: string | null): string {
-  if (!iso) return "Never";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+const formatDate = (iso: string | null) => formatDisplayDateTime(iso, "Never");
 
 export default function OrganizationsListClient({
   organizations,
@@ -214,7 +204,7 @@ export default function OrganizationsListClient({
                               }`}
                           >
                             {expired ? "Expired " : "Until "}
-                            {new Date(org.planExpiresAt).toLocaleDateString()}
+                            {formatDisplayDate(org.planExpiresAt)}
                           </p>
                         )}
                       </td>

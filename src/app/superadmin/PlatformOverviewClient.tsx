@@ -13,21 +13,11 @@ import {
   YAxis,
 } from "recharts";
 import { Button, Input, useToast } from "@/components/ui";
+import { formatDisplayDateTime } from "@/lib/format-date";
 import type { PlatformOverviewData } from "@/lib/superadmin-data";
 import { superAdminUpdatePricingConfigAction } from "./actions";
 
-function formatDateTime(iso: string): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+const formatDateTime = (iso: string) => formatDisplayDateTime(iso);
 
 export default function PlatformOverviewClient({
   data,

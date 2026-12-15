@@ -145,3 +145,52 @@ describe("filterSuperAdminOrganizations & computeExtendedExpiryIso", () => {
     assert.equal(extendedExpired, "2026-12-26T00:00:00.000Z");
   });
 });
+
+import { formatDisplayDateTime } from "@/lib/format-date";
+import {
+  buildReviewPurchaseRpcArgs,
+  buildReviewTopupRpcArgs,
+} from "@/lib/superadmin-helpers";
+
+describe("SuperAdmin payment review RPC arguments & deterministic timestamps", () => {
+  it("passes exact RPC keys for review_purchase_request (p_action) and review_certificate_topup (p_decision)", () => {
+    const purchaseArgs = buildReviewPurchaseRpcArgs({
+      purchaseId: "11111111-1111-4111-8111-111111111111",
+      decision: "approved",
+      reviewer: "admin@cert-saas.test",
+      note: "Verified bank slip",
+    });
+
+    assert.deepEqual(Object.keys(purchaseArgs).sort(), [
+      "p_action",
+      "p_note",
+      "p_purchase_id",
+      "p_reviewer",
+    ]);
+    assert.equal(purchaseArgs.p_action, "approved");
+    assert.equal("p_decision" in purchaseArgs, false);
+
+    const topupArgs = buildReviewTopupRpcArgs({
+      topupId: "22222222-2222-4222-8222-222222222222",
+      decision: "rejected",
+      reviewer: "admin@cert-saas.test",
+      note: "",
+    });
+
+    assert.deepEqual(Object.keys(topupArgs).sort(), [
+      "p_decision",
+      "p_note",
+      "p_reviewer",
+      "p_topup_id",
+    ]);
+    assert.equal(topupArgs.p_decision, "rejected");
+    assert.equal(topupArgs.p_note, null);
+  });
+
+  it("formats submission timestamps deterministically in Asia/Karachi to prevent hydration mismatch #418", () => {
+    // 2026-12-15T17:53:00.000Z == Dec 15, 2026, 10:53 PM in Asia/Karachi (UTC+5)
+    const formatted = formatDisplayDateTime("2026-12-15T17:53:00.000Z");
+    assert.equal(formatted, "Dec 15, 2026, 10:53 PM");
+    assert.equal(formatDisplayDateTime(null), "—");
+  });
+});

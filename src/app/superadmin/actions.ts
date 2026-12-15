@@ -21,7 +21,11 @@ import {
 } from "@/lib/schemas";
 import { formatZodError, sanitizeClientErrorMessage } from "@/lib/security";
 import { getCurrentSuperAdmin } from "@/lib/superadmin";
-import { computeExtendedExpiryIso } from "@/lib/superadmin-helpers";
+import {
+  buildReviewPurchaseRpcArgs,
+  buildReviewTopupRpcArgs,
+  computeExtendedExpiryIso,
+} from "@/lib/superadmin-helpers";
 import { getSupabaseAdmin } from "@/lib/supabase";
 
 export interface SuperAdminActionResult {
@@ -399,12 +403,99 @@ export async function superAdminReviewPurchaseAction(input: {
   }
 
   const admin = getSupabaseAdmin();
-  const { data: rpcRows, error } = await admin.rpc("review_purchase_request", {
-    p_purchase_id: parsed.data.purchaseId,
-    p_decision: parsed.data.decision,
-    p_reviewer: superAdmin.email,
-    p_note: parsed.data.note || null,
+  const rpcArgs = buildReviewPurchaseRpcArgs({
+    purchaseId: parsed.data.purchaseId,
+    decision: parsed.data.decision,
+    reviewer: superAdmin.email,
+    note: parsed.data.note,
   });
+  let { data: rpcRows, error } = await admin.rpc(
+    "review_purchase_request",
+    rpcArgs,
+  );
+
+  // If production SQL expects imperative 'approve'/'reject' instead of 'approved'/'rejected', retry once
+  if (
+    error &&
+    /invalid (?:action|decision)/i.test(error.message || "")
+  ) {
+    const imperativeAction =
+      parsed.data.decision === "approved" ? "approve" : "reject";
+    const retry = await admin.rpc("review_purchase_request", {
+      ...rpcArgs,
+      p_action: imperativeAction,
+    });
+    rpcRows = retry.data;
+    error = retry.error;
+  }
+
+  // Resilient fallback if PostgREST schema cache has not yet reloaded the RPC
+  if (
+    error &&
+    (error.code === "PGRST202" || /schema cache/i.test(error.message || ""))
+  ) {
+    const { data: pur } = await admin
+      .from("purchases")
+      .select("id, org_id, status, months, plan_id, payment_note")
+      .eq("id", parsed.data.purchaseId)
+      .maybeSingle();
+
+    if (!pur) {
+      return { error: "Purchase request not found." };
+    }
+    if (pur.status !== "pending") {
+      return {
+        error: `Purchase is already ${String(pur.status)} and cannot be reviewed again.`,
+      };
+    }
+
+    const now = new Date();
+    const startsAt = now.toISOString();
+    const expDate = new Date(now.getTime());
+    expDate.setUTCMonth(expDate.getUTCMonth() + Math.max(1, Number(pur.months ?? 3)));
+    const expiresAt = expDate.toISOString();
+    const targetStatus =
+      parsed.data.decision === "approved" ? "active" : "rejected";
+
+    const { error: updErr } = await admin
+      .from("purchases")
+      .update({
+        status: targetStatus,
+        ...(targetStatus === "active"
+          ? { starts_at: startsAt, expires_at: expiresAt }
+          : {}),
+        reviewed_by: superAdmin.email,
+        reviewed_at: startsAt,
+        ...(parsed.data.note ? { payment_note: parsed.data.note } : {}),
+      })
+      .eq("id", parsed.data.purchaseId)
+      .eq("status", "pending");
+
+    if (updErr) {
+      error = updErr;
+    } else {
+      if (targetStatus === "active") {
+        await admin
+          .from("organizations")
+          .update({
+            status: "active",
+            ...(pur.plan_id ? { plan_id: pur.plan_id } : {}),
+            plan_expires_at: expiresAt,
+            plan_expiring_soon: false,
+            expiry_flagged_at: null,
+          })
+          .eq("id", pur.org_id);
+      }
+      rpcRows = [
+        {
+          org_id: pur.org_id,
+          new_status: targetStatus,
+          expires_at: targetStatus === "active" ? expiresAt : null,
+        },
+      ];
+      error = null;
+    }
+  }
 
   if (error) {
     return {
@@ -463,12 +554,75 @@ export async function superAdminReviewTopupAction(input: {
   }
 
   const admin = getSupabaseAdmin();
-  const { data: rpcRows, error } = await admin.rpc("review_certificate_topup", {
-    p_topup_id: parsed.data.topupId,
-    p_decision: parsed.data.decision,
-    p_reviewer: superAdmin.email,
-    p_note: parsed.data.note || null,
+  const topupRpcArgs = buildReviewTopupRpcArgs({
+    topupId: parsed.data.topupId,
+    decision: parsed.data.decision,
+    reviewer: superAdmin.email,
+    note: parsed.data.note,
   });
+  let { data: rpcRows, error } = await admin.rpc(
+    "review_certificate_topup",
+    topupRpcArgs,
+  );
+
+  // Resilient fallback if PostgREST schema cache has not yet reloaded the RPC
+  if (
+    error &&
+    (error.code === "PGRST202" || /schema cache/i.test(error.message || ""))
+  ) {
+    const { data: top } = await admin
+      .from("certificate_topups")
+      .select("id, org_id, event_id, certs_added, status")
+      .eq("id", parsed.data.topupId)
+      .maybeSingle();
+
+    if (!top) {
+      return { error: "Certificate top-up request not found." };
+    }
+    if (top.status !== "pending") {
+      return { error: `Top-up is already ${String(top.status)}.` };
+    }
+
+    const nowIso = new Date().toISOString();
+    const { error: updErr } = await admin
+      .from("certificate_topups")
+      .update({
+        status: parsed.data.decision,
+        reviewed_by: superAdmin.email,
+        reviewed_at: nowIso,
+        ...(parsed.data.note ? { payment_note: parsed.data.note } : {}),
+      })
+      .eq("id", parsed.data.topupId)
+      .eq("status", "pending");
+
+    if (updErr) {
+      error = updErr;
+    } else {
+      let newMax: number | undefined;
+      if (parsed.data.decision === "approved") {
+        const { data: ev } = await admin
+          .from("events")
+          .select("max_certificates")
+          .eq("id", top.event_id)
+          .eq("org_id", top.org_id)
+          .maybeSingle();
+        newMax = Number(ev?.max_certificates ?? 0) + Number(top.certs_added ?? 0);
+        await admin
+          .from("events")
+          .update({ max_certificates: newMax })
+          .eq("id", top.event_id)
+          .eq("org_id", top.org_id);
+      }
+      rpcRows = [
+        {
+          org_id: top.org_id,
+          event_id: top.event_id,
+          new_max_certificates: newMax,
+        },
+      ];
+      error = null;
+    }
+  }
 
   if (error) {
     return {
@@ -700,9 +854,9 @@ export async function superAdminApproveSignupRequestAction(input: {
 
   const actRow = (Array.isArray(rpcRows) ? rpcRows[0] : rpcRows) as
     | {
-        already_processed?: boolean;
-        expires_at?: string | null;
-      }
+      already_processed?: boolean;
+      expires_at?: string | null;
+    }
     | undefined;
 
   if (!actRow?.already_processed) {
